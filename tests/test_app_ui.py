@@ -60,3 +60,62 @@ def test_ui_ambiguous_request_shows_clarifying_form(monkeypatch, many_postings):
 
     assert any("Clarifying questions" in t.value for t in at.title)
     assert any("Which city in Texas?" in str(ti.label) for ti in at.text_input)
+
+
+@pytest.mark.parametrize(
+    "exc, expected_snippet",
+    [
+        (config_module.MissingAPIKeyError("Missing GEMINI_API_KEY"), "credentials were not found"),
+        (config_module.MissingAPIKeyError("Missing LLM_MODEL"), "LLM_MODEL"),
+        (RuntimeError("403 PERMISSION_DENIED: Consumer project has been suspended"), "invalid, expired, or belongs to a suspended project"),
+        (RuntimeError("401 API_KEY_INVALID: API key expired"), "invalid, expired, or belongs to a suspended project"),
+        (RuntimeError("429 ResourceExhausted: Quota exceeded for metric"), "quota or rate-limit"),
+        (RuntimeError("404 models/gemini-2.5-flash is not found"), "LLM_MODEL could not be found"),
+        (ConnectionError("HTTPSConnectionPool: Max retries exceeded (Connection timed out)"), "network or timeout"),
+    ],
+)
+def test_ui_friendly_error_messages_and_reset_button(monkeypatch, exc, expected_snippet):
+    """Every key, model, quota, and network failure must render a short
+    friendly message with a 'Start a new request' button and never a traceback."""
+    def _raise(*a, **k):
+        raise exc
+
+    monkeypatch.setattr(config_module, "get_llm", _raise)
+
+    at = AppTest.from_file("app.py")
+    at.run(timeout=15)
+    assert not at.exception
+
+    at.text_input[0].input("Data Analyst")
+    at.text_input[1].input("Bangalore")
+    at.button[0].click().run(timeout=15)
+
+    assert not at.exception  # never an unhandled traceback
+    assert at.error, "Expected a friendly st.error banner"
+    assert expected_snippet.lower() in at.error[0].value.lower()
+    assert "traceback" not in at.error[0].value.lower()
+
+    # Clicking 'Start a new request' returns cleanly to the Hiring request form.
+    reset_btns = [b for b in at.button if "Start a new request" in b.label]
+    assert reset_btns, "Expected a 'Start a new request' recovery button"
+    reset_btns[0].click().run(timeout=15)
+    assert not at.exception
+    assert any("Hiring request" in t.value for t in at.title)
+
+
+def test_ui_no_secrets_warning_locally_and_cloud_secrets_still_work(monkeypatch):
+    """Running locally without .streamlit/secrets.toml must not render a
+    'No secrets found' banner, while populated st.secrets (Community Cloud)
+    must still be read when os.environ lacks the variable."""
+    import streamlit as st
+
+    at = AppTest.from_file("app.py")
+    at.run(timeout=15)
+    assert not at.exception
+    assert not any("no secrets found" in e.value.lower() for e in at.error)
+
+    monkeypatch.delenv("CUSTOM_CLOUD_ONLY_KEY", raising=False)
+    monkeypatch.setattr(st.runtime, "exists", lambda: True)
+    monkeypatch.setattr(st.secrets, "load_if_toml_exists", lambda: True)
+    monkeypatch.setattr(st.secrets, "get", lambda k, d=None: "from-cloud-secrets" if k == "CUSTOM_CLOUD_ONLY_KEY" else d)
+    assert config_module._get_setting("CUSTOM_CLOUD_ONLY_KEY") == "from-cloud-secrets"

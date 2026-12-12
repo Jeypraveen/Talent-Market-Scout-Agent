@@ -20,14 +20,17 @@ except ImportError:  # Streamlit isn't installed in every context (CLI, tests)
 
 def _get_setting(key: str, default: Optional[str] = None) -> Optional[str]:
     """.env (via os.environ, loaded by dotenv at import time) first, then
-    st.secrets when running inside Streamlit. Never the other way round —
-    .env is what main.py/tests control deterministically."""
+    st.secrets when running inside an active Streamlit session that actually
+    has a secrets.toml (e.g. Streamlit Community Cloud). Using
+    load_if_toml_exists() avoids Streamlit's 'No secrets found' UI banner when
+    running locally off .env, and checking runtime.exists() avoids CLI warnings."""
     val = os.environ.get(key)
     if val:
         return val
     if st is not None:
         try:
-            return st.secrets.get(key, default)
+            if st.runtime.exists() and st.secrets.load_if_toml_exists():
+                return st.secrets.get(key, default)
         except Exception:
             return default
     return default
