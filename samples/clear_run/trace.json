@@ -1,0 +1,103 @@
+[
+  {
+    "step": 0,
+    "node": [
+      "__start__"
+    ],
+    "changed_fields": [
+      "raw_request",
+      "request"
+    ]
+  },
+  {
+    "step": 1,
+    "node": [
+      "intake"
+    ],
+    "changed_fields": [
+      "clarify_rounds",
+      "retry_count",
+      "run_notes"
+    ]
+  },
+  {
+    "step": 2,
+    "node": [
+      "recall_preferences"
+    ],
+    "changed_fields": []
+  },
+  {
+    "step": 3,
+    "node": [
+      "check_clarity"
+    ],
+    "changed_fields": [
+      "clarifying_questions"
+    ]
+  },
+  {
+    "step": 4,
+    "node": [
+      "plan_search"
+    ],
+    "changed_fields": [
+      "search_plan"
+    ]
+  },
+  {
+    "step": 5,
+    "node": [
+      "fetch_postings"
+    ],
+    "changed_fields": [
+      "postings",
+      "posting_skills",
+      "run_notes"
+    ]
+  },
+  {
+    "step": 6,
+    "node": [
+      "analyse_batch",
+      "analyse_batch"
+    ],
+    "changed_fields": [
+      "analysis_batches"
+    ]
+  },
+  {
+    "step": 7,
+    "node": [
+      "merge_analysis"
+    ],
+    "changed_fields": [
+      "merged_analysis",
+      "run_notes"
+    ]
+  },
+  {
+    "step": 8,
+    "node": [
+      "write_brief"
+    ],
+    "changed_fields": [
+      "brief",
+      "run_notes"
+    ]
+  },
+  {
+    "step": 9,
+    "node": [
+      "remember_preferences"
+    ],
+    "changed_fields": []
+  },
+  {
+    "step": 10,
+    "node": [
+      "finalize"
+    ],
+    "changed_fields": []
+  }
+]

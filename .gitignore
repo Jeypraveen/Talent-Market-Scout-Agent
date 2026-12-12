@@ -1,0 +1,14 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.cache/
+output/
+.store.json
+*.egg-info/
+.DS_Store
+
+# Never commit the assessment document itself
+Joveo_Talent_Agent_Assessment*.pdf

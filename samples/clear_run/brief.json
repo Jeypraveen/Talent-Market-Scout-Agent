@@ -1,0 +1,127 @@
+{
+  "summary": "The Bangalore market for Data Analyst talent shows active recruitment with 292 open jobs and 66 postings analysed. Recent momentum is solid, with 28.8% of roles posted in the last 7 days and a median posting age of 17.5 days. Compensation benchmarks reflect a median salary of INR 1,100,000 per year.",
+  "insights": [
+    {
+      "key": "demand_volume",
+      "text": "There are 292 open jobs across the market, with 66 postings analysed and 28.8% posted in the last 7 days.",
+      "confidence": "High",
+      "n_postings": 66,
+      "evidence_ids": [
+        "6000805333",
+        "6000805227",
+        "6000804540",
+        "5997996462",
+        "5996926719"
+      ],
+      "evidence_urls": [
+        "https://www.adzuna.in/details/6000805333",
+        "https://www.adzuna.in/details/6000805227",
+        "https://www.adzuna.in/details/6000804540",
+        "https://www.adzuna.in/details/5997996462",
+        "https://www.adzuna.in/details/5996926719"
+      ]
+    },
+    {
+      "key": "compensation",
+      "text": "The median salary stands at INR 1,100,000 per year within a typical salary band of INR 925,000 - 1,525,000 per year, based on 8 salaried postings representing 12.1% pay disclosure.",
+      "confidence": "Low",
+      "n_postings": 8,
+      "evidence_ids": [
+        "5997996462",
+        "5993596793",
+        "5987233012",
+        "5967974292",
+        "5964494066"
+      ],
+      "evidence_urls": [
+        "https://www.adzuna.in/details/5997996462",
+        "https://www.adzuna.in/details/5993596793",
+        "https://www.adzuna.in/details/5987233012",
+        "https://www.adzuna.in/details/5967974292",
+        "https://www.adzuna.in/details/5964494066"
+      ]
+    },
+    {
+      "key": "skills",
+      "text": "Top in-demand capabilities are led by SQL (6 postings), AI (6 postings), and reporting (5 postings).",
+      "confidence": "Medium",
+      "n_postings": 16,
+      "evidence_ids": [
+        "6000805227",
+        "5996767200",
+        "5996255177",
+        "5993596793",
+        "5988869393"
+      ],
+      "evidence_urls": [
+        "https://www.adzuna.in/details/6000805227",
+        "https://www.adzuna.in/details/5996767200",
+        "https://www.adzuna.in/details/5996255177",
+        "https://www.adzuna.in/details/5993596793",
+        "https://www.adzuna.in/details/5988869393"
+      ]
+    },
+    {
+      "key": "employers",
+      "text": "Eurofins GSC IT DC leads hiring activity with 3 postings, accounting for a 4.5% share of the analyzed roles.",
+      "confidence": "High",
+      "n_postings": 66,
+      "evidence_ids": [
+        "5988869393",
+        "5988869388",
+        "5969568911"
+      ],
+      "evidence_urls": [
+        "https://www.adzuna.in/details/5988869393",
+        "https://www.adzuna.in/details/5988869388",
+        "https://www.adzuna.in/details/5969568911"
+      ]
+    }
+  ],
+  "recommendations": {
+    "job_title": "Data Analyst",
+    "salary_band": "INR 925,000 - 1,525,000 per year",
+    "top_skills": [
+      "SQL",
+      "AI",
+      "reporting",
+      "data analytics",
+      "Reporting"
+    ]
+  },
+  "hiring_outlook": {
+    "value": "Competitive",
+    "reason": "The hiring outlook is Competitive driven by steady active demand and ongoing hiring across tech employers."
+  },
+  "run_notes": {
+    "questions_asked": [],
+    "answers_given": [],
+    "postings_analysed": 66,
+    "open_jobs_count": 292,
+    "assumptions": [],
+    "retries_used": 0,
+    "clarify_rounds_used": 0,
+    "llm_calls": 1,
+    "llm_tokens": 0,
+    "broadened": false
+  },
+  "ad_recommendations": {
+    "top_title_phrasings": [
+      [
+        "data analyst",
+        15
+      ],
+      [
+        "senior data analyst",
+        9
+      ],
+      [
+        "ai data analyst",
+        2
+      ]
+    ],
+    "freshness_rate_7d": 0.288,
+    "employer_concentration": 0.045,
+    "pay_disclosure_share": 0.121
+  }
+}

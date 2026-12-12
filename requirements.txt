@@ -1,0 +1,12 @@
+langgraph==0.6.11
+langchain==0.3.30
+langchain-core==0.3.86
+langchain-google-genai==2.1.12
+langchain-openai==0.3.7
+langchain-anthropic==0.3.10
+pydantic==2.13.5
+requests==2.32.3
+python-dotenv==1.0.1
+streamlit==1.42.2
+pytest==8.3.4
+pytest-mock==3.14.0

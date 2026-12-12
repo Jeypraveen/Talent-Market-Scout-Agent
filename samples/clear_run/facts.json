@@ -1,0 +1,97 @@
+{
+  "n_postings": 66,
+  "open_jobs_count": 292,
+  "median_salary": 1100000.0,
+  "q1_salary": 925000.0,
+  "q3_salary": 1525000.0,
+  "n_salaried_non_predicted": 8,
+  "n_salary_predicted": 0,
+  "n_salary_outliers_excluded": 0,
+  "pay_disclosure_rate": 0.121,
+  "top_employers": [
+    [
+      "Eurofins GSC IT DC",
+      3
+    ],
+    [
+      "Smiths Detection",
+      2
+    ],
+    [
+      "MiQ",
+      2
+    ],
+    [
+      "Euromonitor",
+      2
+    ],
+    [
+      "HyrHub",
+      2
+    ]
+  ],
+  "top_employer_share": 0.045,
+  "median_days_old": 17.5,
+  "top_skills": [
+    [
+      "SQL",
+      6
+    ],
+    [
+      "AI",
+      6
+    ],
+    [
+      "reporting",
+      5
+    ],
+    [
+      "data analytics",
+      4
+    ],
+    [
+      "Reporting",
+      4
+    ],
+    [
+      "data validation",
+      3
+    ],
+    [
+      "Business Intelligence",
+      3
+    ],
+    [
+      "automation",
+      2
+    ],
+    [
+      "Python",
+      2
+    ],
+    [
+      "Data Analytics",
+      2
+    ]
+  ],
+  "hiring_outlook_value": "Competitive",
+  "ad_recommendations": {
+    "top_title_phrasings": [
+      [
+        "data analyst",
+        15
+      ],
+      [
+        "senior data analyst",
+        9
+      ],
+      [
+        "ai data analyst",
+        2
+      ]
+    ],
+    "freshness_rate_7d": 0.288,
+    "employer_concentration": 0.045,
+    "pay_disclosure_share": 0.121
+  }
+}

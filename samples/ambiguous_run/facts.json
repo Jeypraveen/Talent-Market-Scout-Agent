@@ -1,0 +1,97 @@
+{
+  "n_postings": 87,
+  "open_jobs_count": 1573,
+  "median_salary": 162350.0,
+  "q1_salary": 123909.25,
+  "q3_salary": 181787.25,
+  "n_salaried_non_predicted": 20,
+  "n_salary_predicted": 67,
+  "n_salary_outliers_excluded": 0,
+  "pay_disclosure_rate": 0.23,
+  "top_employers": [
+    [
+      "Elastic",
+      12
+    ],
+    [
+      "Oracle Corporation",
+      5
+    ],
+    [
+      "Procore",
+      3
+    ],
+    [
+      "IBM",
+      2
+    ],
+    [
+      "Jobot",
+      2
+    ]
+  ],
+  "top_employer_share": 0.138,
+  "median_days_old": 9,
+  "top_skills": [
+    [
+      "AI",
+      12
+    ],
+    [
+      "Elasticsearch",
+      12
+    ],
+    [
+      "cloud-native",
+      5
+    ],
+    [
+      "C++",
+      5
+    ],
+    [
+      "Java",
+      4
+    ],
+    [
+      "Oracle Cloud Infrastructure",
+      4
+    ],
+    [
+      "Wireless",
+      3
+    ],
+    [
+      "C",
+      3
+    ],
+    [
+      "OCI",
+      3
+    ],
+    [
+      "SaaS",
+      3
+    ]
+  ],
+  "hiring_outlook_value": "Competitive",
+  "ad_recommendations": {
+    "top_title_phrasings": [
+      [
+        "software engineer",
+        17
+      ],
+      [
+        "senior software engineer",
+        9
+      ],
+      [
+        "staff software engineer",
+        5
+      ]
+    ],
+    "freshness_rate_7d": 0.425,
+    "employer_concentration": 0.138,
+    "pay_disclosure_share": 0.23
+  }
+}
