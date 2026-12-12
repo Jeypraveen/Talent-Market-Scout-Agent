@@ -26,36 +26,101 @@ Given a role and location, the agent:
    both JSON and Markdown, with every number in the LLM's wording validated
    against the underlying facts.
 
-## Graph
+## Architecture & Graph
+
+### Agent StateGraph
 
 ```mermaid
 flowchart TD
-    START([start]) --> intake[intake]
-    intake --> recall_preferences["recall_preferences (Store)"]
-    recall_preferences --> check_clarity{Request clear?}
-    check_clarity -->|no| clarify[["clarify (pause)"]]
-    check_clarity -->|yes| plan_search[plan_search]
-    clarify --> validate_answers[validate_answers]
-    validate_answers -->|still vague, round < 2| clarify
-    validate_answers -->|clear / rounds exhausted| plan_search
-    plan_search -->|APPROVE_PLAN=false, default| fetch_postings[fetch_postings]
-    plan_search -->|APPROVE_PLAN=true| review_plan[["review_plan (pause)"]]
+    START(["START"]):::terminalNode --> intake["intake"]:::normalNode
+    intake --> recall_preferences["recall_preferences (Store)"]:::storeNode
+    recall_preferences --> check_clarity["check_clarity"]:::normalNode
+    check_clarity --> d_clarity{"Request clear?"}:::decisionNode
+
+    d_clarity -. "no (1 to 3 questions)" .-> clarify[["clarify — interrupt()"]]:::pauseNode
+    d_clarity -. "yes" .-> plan_search["plan_search"]:::normalNode
+
+    clarify --> validate_answers["validate_answers"]:::normalNode
+    validate_answers --> d_validate{"Answers clear or round 2?"}:::decisionNode
+    d_validate -. "still vague (round 1)" .-> clarify
+    d_validate -. "resolved or max 2 rounds" .-> plan_search
+
+    plan_search --> d_plan{"APPROVE_PLAN enabled?"}:::decisionNode
+    d_plan -. "true" .-> review_plan[["review_plan — interrupt()"]]:::pauseNode
+    d_plan -. "false (default)" .-> fetch_postings["fetch_postings (bind_tools + dedupe + filter)"]:::normalNode
     review_plan --> fetch_postings
-    fetch_postings --> evaluate_enough{Enough relevant postings?}
-    evaluate_enough -->|too few, retries < 2| broaden_search[broaden_search]
+
+    fetch_postings --> d_enough{"Enough postings or retry 2?"}:::decisionNode
+    d_enough -. "too few (under 2 retries)" .-> broaden_search["broaden_search (max 2 retries)"]:::normalNode
     broaden_search --> fetch_postings
-    evaluate_enough -->|yes, or retries used up| analyse_batch["analyse_batch (Send fan-out, parallel)"]
-    analyse_batch --> merge_analysis[merge_analysis]
-    merge_analysis --> write_brief[write_brief]
-    write_brief --> remember_preferences["remember_preferences (Store)"]
-    remember_preferences --> finalize[finalize]
-    finalize --> END([end])
+
+    d_enough == "Send('analyse_batch', batch)" ==> analyse_batch["analyse_batch (parallel slices)"]:::normalNode
+    analyse_batch --> merge_analysis["merge_analysis"]:::normalNode
+    merge_analysis --> write_brief["write_brief"]:::normalNode
+    write_brief --> remember_preferences["remember_preferences (Store)"]:::storeNode
+    remember_preferences --> finalize["finalize"]:::normalNode
+    finalize --> END(["END"]):::terminalNode
+
+    classDef pauseNode fill:#FEF3C7,stroke:#D97706,stroke-width:2px,color:#78350F
+    classDef decisionNode fill:#DBEAFE,stroke:#1D4ED8,stroke-width:2px,color:#1E3A8A
+    classDef storeNode fill:#DCFCE7,stroke:#15803D,stroke-width:2px,color:#14532D
+    classDef normalNode fill:#F1F5F9,stroke:#475569,stroke-width:1.5px,color:#0F172A
+    classDef terminalNode fill:#E2E8F0,stroke:#334155,stroke-width:2px,color:#0F172A
 ```
 
-This diagram is hand-drawn for readability. `docs/GRAPH.md` has one
-auto-generated directly from the compiled graph object (`scripts/
-generate_graph_diagram.py`) — it can't drift from the real code, at the
-cost of not being able to show the `Send`-based dynamic fan-out edge.
+| Visual Element | Meaning |
+|---|---|
+| Amber double-bordered box `[[...]]` | Human-in-the-loop pause node (`interrupt()`) |
+| Blue diamond `{...}` | Conditional routing decision |
+| Green rectangle `[...]` | Cross-run LangGraph `Store` preference node |
+| Grey rectangle `[...]` | Standard execution node |
+| Solid `-->` / Dotted `-.->` / Thick `==>` | Unconditional edge / Conditional branch / Parallel `Send` fan-out |
+
+### System Architecture
+
+```mermaid
+flowchart LR
+    User(["User (CSM / Recruiter)"])
+
+    subgraph Clients["Entry Points"]
+        CLI["CLI (main.py)"]
+        UI["Streamlit Web UI (app.py)"]
+    end
+
+    subgraph Runtime["LangGraph Application"]
+        Graph["Compiled StateGraph (src/graph.py + src/nodes.py)"]
+        Analysis["Deterministic Analytics (src/analysis.py + src/render.py)"]
+        Factory["Provider Factory get_llm() (src/config.py)"]
+        Tool["adzuna_search @tool (src/tools.py)"]
+    end
+
+    subgraph StatePersistence["State & Memory"]
+        CP[("MemorySaver Checkpointer (same-thread pause/resume)")]
+        Store[("InMemoryStore + .store.json (cross-run currency preference)")]
+    end
+
+    subgraph External["External APIs & Local Cache"]
+        LLM["LLM Provider (Gemini / OpenAI / Anthropic)"]
+        Cache[("Disk Cache (.cache/adzuna/*.json)")]
+        Adzuna["Adzuna Jobs REST API"]
+    end
+
+    User --> CLI
+    User --> UI
+    CLI -- "invoke / Command(resume)" --> Graph
+    UI -- "invoke / Command(resume)" --> Graph
+
+    Graph <--> CP
+    Graph <--> Store
+    Graph --> Analysis
+    Graph --> Factory
+    Factory --> LLM
+    Graph -- "bind_tools([adzuna_search])" --> Tool
+    Tool <--> Cache
+    Tool -- "HTTPS + 429/5xx backoff" --> Adzuna
+```
+
+See [`docs/GRAPH.md`](docs/GRAPH.md) for all four architecture diagrams (including the pause/resume sequence diagram and the `[CODE]` vs `[LLM]` data pipeline), and [`docs/GRAPH_GENERATED.md`](docs/GRAPH_GENERATED.md) for the raw diagram generated directly from the compiled `StateGraph` via `scripts/generate_graph_diagram.py`.
 
 ## Setup (clean machine)
 
@@ -110,7 +175,7 @@ change.
   recomputes every number in a brief from its raw postings and reports
   pass/fail per field.
 - **Auto-generated graph diagram**: `python scripts/generate_graph_diagram.py`
-  writes `docs/GRAPH.md` directly from the compiled graph object.
+  writes `docs/GRAPH_GENERATED.md` directly from the compiled graph object.
 
 ## Tests
 
