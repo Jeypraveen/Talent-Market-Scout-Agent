@@ -43,8 +43,11 @@ st.markdown(
     <style>
     .block-container {
         max-width: 900px;
-        padding-top: 2.2rem;
+        padding-top: 4rem;
         padding-bottom: 3.5rem;
+    }
+    [data-testid="stDecoration"] {
+        display: none;
     }
     .tms-eyebrow {
         font-size: 0.75rem;
