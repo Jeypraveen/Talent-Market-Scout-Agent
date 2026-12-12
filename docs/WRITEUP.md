@@ -1,28 +1,33 @@
 # Talent Market Scout Agent — Technical Write-Up
 
-## Architecture
+![System Architecture & Deterministic Data Pipeline](images/system_architecture.png)
 
-The application is implemented as a compiled LangGraph `StateGraph` (`src/graph.py`) operating over a single typed `AgentState` (`src/state.py`), with `operator.add` and `operator.or_` reducers on accumulating fields (`postings`, `posting_skills`, `analysis_batches`). Execution flows through `intake` → `recall_preferences` (`Store`) → `check_clarity` → conditional route (*Request clear?*) to `clarify` / `validate_answers` or directly to `plan_search` → optional `review_plan` pause → `fetch_postings` → conditional route (*Enough relevant postings?*) to `broaden_search` (capped at two retries) or parallel `Send("analyse_batch", ...)` slices → `merge_analysis` → `write_brief` → `remember_preferences` (`Store`) → `finalize`.
+## 1. Architecture — Graph, State, and Design Rationale
 
-Three structural boundaries enforce reliability and numerical accuracy:
-1. **Relevance filtering precedes the volume gate:** `fetch_postings` invokes the LLM bound with `adzuna_search` (`@tool(response_format="content_and_artifact")`), deduplicates postings by ID/URL and normalised `(title, company, location)`, and runs batched Pydantic relevance/skill extraction (`PostingExtractionBatch`) *before* `evaluate_enough`. Broadening decisions therefore measure genuinely relevant postings rather than raw keyword hits, while full posting payloads stay out of tool-calling message history.
-2. **Deterministic computation in Python (`src/analysis.py`):** Every statistic — open-job vs. analysed sample counts, exclusion of Adzuna ML-predicted salaries (`salary_is_predicted`), annualisation, 1.5x IQR outlier removal, quartiles, skill alias merging, confidence tags, per-insight evidence URLs, and hiring-outlook scoring — is computed in code.
-3. **Validated structured wording:** `write_brief` passes pre-formatted percentage and currency strings to `BriefWording` and checks every number above 9 against raw facts (`text_has_unauthorised_numbers`), retrying across the primary model, `FALLBACK_MODEL`, and a deterministic no-LLM template fallback.
+The agent is a compiled LangGraph `StateGraph` (`src/graph.py`) over a single typed `AgentState` (`src/state.py`). Scalar and stage-owned fields (`request`, `search_plan`, `merged_analysis`, `brief`, `run_notes`) use last-write-wins semantics, whereas fields populated across iterative fetch rounds or parallel workers declare explicit reducers: `postings` (`Annotated[list[JobPosting], operator.add]`), `posting_skills` (`Annotated[dict[str, list[str]], operator.or_]`), and `analysis_batches` (`Annotated[list[dict], operator.add]`).
 
-## Human-in-the-Loop
+| Pipeline Stage | Nodes & Routing (`src/nodes.py`) | Why Structured This Way |
+|---|---|---|
+| **1. Intake & Store** | `intake` → `recall_preferences` | Normalises inputs and injects cross-run currency preferences from LangGraph `BaseStore` (`.store.json`). |
+| **2. Clarity Gate** | `check_clarity` → `route_after_clarity` → (`clarify` → `validate_answers`) | Splits the `ClarifyingQuestions` LLM call from the `interrupt()` node so resuming never re-executes the LLM. |
+| **3. Plan & Fetch** | `plan_search` → (`review_plan`) → `fetch_postings` → `evaluate_enough` ↔ `broaden_search` | Binds `adzuna_search` (`@tool(response_format="content_and_artifact")`) to the model, dedupes, and filters relevance *before* checking the 30-posting threshold (capped at `MAX_RETRIES = 2`). |
+| **4. Parallel Analysis** | `Send("analyse_batch", ...)` → `merge_analysis` | Slices >200 postings across parallel `Send` workers, then computes global medians, `1.5x IQR` bounds, skill aliases, confidence tags, and outlook scores in Python (`src/analysis.py`). |
+| **5. Validated Brief** | `write_brief` → `remember_preferences` → `finalize` | Passes pre-formatted strings (`12.1%`, `USD 162,350 per year`) to `BriefWording` and rejects any unverified number > 9 (`primary → retry → FALLBACK_MODEL → deterministic template`). |
 
-Ambiguity resolution separates question generation (`check_clarity`) from suspension (`clarify`). Because LangGraph re-executes a paused node from its entry line upon `Command(resume=...)`, `clarify` contains zero LLM calls or mutations prior to `interrupt({"questions": questions})`. A `MemorySaver` checkpointer keyed by `thread_id` preserves thread state across CLI prompts (`main.py`) and Streamlit reruns (`app.py`). On resume, `validate_answers` evaluates user responses via `AnswerAssessment` and propagates `resolved_role` and `resolved_location` directly into `state["request"]` so downstream search planning and title recommendations reflect the clarified scope. Vague answers trigger at most one follow-up round (`MAX_CLARIFY_ROUNDS = 2`), after which execution proceeds with an explicit assumption recorded in `run_notes`. An optional second `interrupt()` node (`review_plan`, enabled via `APPROVE_PLAN=true`) allows search-plan edits prior to fetching.
+## 2. Human-in-the-Loop — Pause and Same-Thread Resume
 
-## Failure Modes
+When `check_clarity` flags an ambiguous role or location (such as `"Engineer"` in `"Texas"`), `route_after_clarity` routes to `clarify`, which contains zero side effects prior to `interrupt({"questions": questions})`. A `MemorySaver` checkpointer keyed by `thread_id` snapshots the graph across CLI input (`main.py`) and Streamlit reruns (`app.py`). Invoking `Command(resume=answers)` on the same `thread_id` enters `validate_answers`, where `AnswerAssessment` extracts `resolved_role` and `resolved_location` and updates `state["request"]` (e.g., `"Software Engineer"` in `"Austin, Texas"`). If answers remain vague, `route_after_validate` re-asks once (`MAX_CLARIFY_ROUNDS = 2`) before proceeding with an assumption logged in `run_notes`. Setting `APPROVE_PLAN=true` activates a second `interrupt()` checkpoint (`review_plan`) for search-plan edits before fetching.
 
-- **Truncated job descriptions:** Adzuna returns short description snippets rather than full job descriptions, undercounting secondary skills that appear lower in a posting.
-- **Triple-key deduplication collisions:** Deduplicating by normalised `(title, company, location)` removes re-posted ads under fresh IDs, but also collapses multiple distinct openings posted simultaneously by one employer in the same city under an identical title.
-- **Demand-only hiring outlook:** Public job-board APIs lack candidate-supply and applicant-flow data; `Favourable` / `Competitive` / `Hard to fill` is a demand-side proxy derived from volume, employer concentration, pay disclosure, and posting age.
-- **Native-currency pay reporting:** Salaries remain in each Adzuna country's native currency without FX conversion, and thin pay disclosure (common in markets such as India) reduces compensation sample size to `Low` or `Medium` confidence even when overall posting volume is `High`.
-- **Single-turn tool selection:** `_tool_calling_fetch` issues parallel tool calls in a single model turn per fetch round (working around Gemini `thought_signature` multi-turn client serialization limits), relying on `broaden_search` rather than mid-turn replanning when initial queries under-deliver.
+## 3. Failure Modes
 
-## What's Next
+- **Truncated description snippets:** Adzuna search endpoints return short snippets rather than full job descriptions, under-extracting secondary skills mentioned lower in job ads.
+- **Triple-key deduplication collisions:** Deduplicating re-posted ads by normalised `(title, company, location)` can collapse multiple simultaneous openings posted under an identical title by the same employer in one city.
+- **Demand-only hiring outlook:** Public job-board APIs expose employer demand without applicant-supply volume; `Favourable` / `Competitive` / `Hard to fill` is an explicit rule-based demand proxy rather than a labour-supply ratio.
+- **Thin pay disclosure & native currencies:** Markets with low salary transparency (e.g., 8 of 66 Bangalore postings disclosing non-predicted pay) yield `Low` compensation confidence even when overall demand confidence is `High`, and pay stays in native market currency without FX conversion.
+- **Single-turn parallel tool calling:** Because `langchain-google-genai` does not round-trip Gemini `thought_signature` tokens across multi-turn `bind_tools` loops, `_tool_calling_fetch` emits parallel tool calls in one turn per fetch round and relies on `broaden_search` for multi-round expansion.
 
-- **Full-page JD enrichment:** Follow `redirect_url` for top relevant postings where terms permit, improving skill recall and capturing pay ranges written inside prose descriptions.
-- **Persistent multi-user storage:** Swap `MemorySaver` and JSON-backed `InMemoryStore` for Postgres-backed `PostgresSaver` and `PostgresStore` so paused runs and workspace preferences survive container restarts on cloud deployments.
-- **Historical campaign benchmarking:** Join live Adzuna demand snapshots with historical click-to-apply conversion rates and publisher cost-per-applicant metrics to ground hiring-outlook tiers in supply-and-demand outcomes.
+## 4. What's Next
+
+- **Full-page JD enrichment:** Fetch complete job descriptions from permitted publisher URLs on top relevant postings to improve skill recall and recover inline compensation bands.
+- **Durable multi-tenant persistence:** Replace `MemorySaver` and JSON-backed `InMemoryStore` with `PostgresSaver` and `PostgresStore` so paused sessions and team preferences persist across cloud container restarts.
+- **Supply-and-conversion calibration:** Join live Adzuna demand snapshots with historical publisher click-to-apply rates and cost-per-hire benchmarks to calibrate hiring-outlook thresholds empirically.

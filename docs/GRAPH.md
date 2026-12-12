@@ -1,6 +1,10 @@
 # Architecture & Graph Diagrams
 
-Visual reference for the Talent Market Scout Agent's control flow, runtime components, human-in-the-loop pause/resume protocol, and deterministic data pipeline. For the raw diagram emitted directly by `app.get_graph().draw_mermaid()`, see [`docs/GRAPH_GENERATED.md`](GRAPH_GENERATED.md).
+Visual reference for the Talent Market Scout Agent's control flow, runtime components, human-in-the-loop pause/resume protocol, and deterministic data pipeline. High-DPI rendered diagrams live in [`docs/images/agent_graph.png`](images/agent_graph.png) and [`docs/images/system_architecture.png`](images/system_architecture.png); for the raw diagram emitted directly by `app.get_graph().draw_mermaid()`, see [`docs/GRAPH_GENERATED.md`](GRAPH_GENERATED.md).
+
+![Compiled LangGraph StateGraph Topology](images/agent_graph.png)
+
+![System Architecture & Deterministic Data Pipeline](images/system_architecture.png)
 
 ---
 
