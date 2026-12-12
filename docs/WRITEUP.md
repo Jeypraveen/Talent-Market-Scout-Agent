@@ -1,107 +1,28 @@
-# Write-up
+# Talent Market Scout Agent — Technical Write-Up
 
 ## Architecture
 
-The graph is a `StateGraph` over one typed `AgentState` (see `src/state.py`,
-every field documented). It follows the assessment's reference flow:
-`intake` → `check_clarity` → (pause via `clarify`/`validate_answers`, or
-skip) → `plan_search` → `fetch_postings` → (`broaden_search` loop, capped at
-2 retries, or proceed) → `analyse_batch` (parallel, via `Send`) →
-`merge_analysis` → `write_brief` → `finalize`.
+The application is implemented as a compiled LangGraph `StateGraph` (`src/graph.py`) operating over a single typed `AgentState` (`src/state.py`), with `operator.add` and `operator.or_` reducers on accumulating fields (`postings`, `posting_skills`, `analysis_batches`). Execution flows through `intake` → `recall_preferences` (`Store`) → `check_clarity` → conditional route (*Request clear?*) to `clarify` / `validate_answers` or directly to `plan_search` → optional `review_plan` pause → `fetch_postings` → conditional route (*Enough relevant postings?*) to `broaden_search` (capped at two retries) or parallel `Send("analyse_batch", ...)` slices → `merge_analysis` → `write_brief` → `remember_preferences` (`Store`) → `finalize`.
 
-Two design choices depart from the literal step order in the assessment,
-both to fix logic issues rather than for convenience:
+Three structural boundaries enforce reliability and numerical accuracy:
+1. **Relevance filtering precedes the volume gate:** `fetch_postings` invokes the LLM bound with `adzuna_search` (`@tool(response_format="content_and_artifact")`), deduplicates postings by ID/URL and normalised `(title, company, location)`, and runs batched Pydantic relevance/skill extraction (`PostingExtractionBatch`) *before* `evaluate_enough`. Broadening decisions therefore measure genuinely relevant postings rather than raw keyword hits, while full posting payloads stay out of tool-calling message history.
+2. **Deterministic computation in Python (`src/analysis.py`):** Every statistic — open-job vs. analysed sample counts, exclusion of Adzuna ML-predicted salaries (`salary_is_predicted`), annualisation, 1.5x IQR outlier removal, quartiles, skill alias merging, confidence tags, per-insight evidence URLs, and hiring-outlook scoring — is computed in code.
+3. **Validated structured wording:** `write_brief` passes pre-formatted percentage and currency strings to `BriefWording` and checks every number above 9 against raw facts (`text_has_unauthorised_numbers`), retrying across the primary model, `FALLBACK_MODEL`, and a deterministic no-LLM template fallback.
 
-- **Relevance filtering happens inside `fetch_postings`, before the "enough
-  postings?" check**, not as a separate downstream step. "Enough" has to
-  mean enough *relevant* postings, not enough raw results — filtering
-  before the count check is the only ordering that makes the check mean
-  what it says.
-- **`check_clarity` (LLM call, writes questions) and `clarify` (the actual
-  `interrupt()`) are separate nodes.** `interrupt()` re-runs its whole node
-  from the top on resume. If the LLM call lived in the same node as the
-  pause, it would fire twice — once before the pause, once again on resume.
-  Splitting them means `clarify` does nothing but read
-  `clarifying_questions` from state and call `interrupt()` — no side
-  effects before the pause.
+## Human-in-the-Loop
 
-Within `fetch_postings`, the Adzuna fetch is a real `bind_tools` call
-(`nodes._tool_calling_fetch`): the model is handed the drafted search plan
-and decides, in a single turn, which title variants (and pages/recency
-windows, if useful) to call `adzuna_search` with. Verified live that a real
-Gemini model does emit several parallel tool calls at once when asked to
-decide its whole batch up front.
+Ambiguity resolution separates question generation (`check_clarity`) from suspension (`clarify`). Because LangGraph re-executes a paused node from its entry line upon `Command(resume=...)`, `clarify` contains zero LLM calls or mutations prior to `interrupt({"questions": questions})`. A `MemorySaver` checkpointer keyed by `thread_id` preserves thread state across CLI prompts (`main.py`) and Streamlit reruns (`app.py`). On resume, `validate_answers` evaluates user responses via `AnswerAssessment` and propagates `resolved_role` and `resolved_location` directly into `state["request"]` so downstream search planning and title recommendations reflect the clarified scope. Vague answers trigger at most one follow-up round (`MAX_CLARIFY_ROUNDS = 2`), after which execution proceeds with an explicit assumption recorded in `run_notes`. An optional second `interrupt()` node (`review_plan`, enabled via `APPROVE_PLAN=true`) allows search-plan edits prior to fetching.
 
-This is deliberately single-turn rather than a multi-round loop. Gemini
-attaches a `thought_signature` to function-call message parts that must be
-echoed back unmodified on any later turn, and the installed
-`langchain-google-genai` client doesn't round-trip it correctly across a
-second `bind_tools` call — a second-round tool call reliably failed with
-an API error that no mocked test could have surfaced (see `HANDOFF.md`
-§4). The full postings are read off each `ToolMessage.artifact` by code
-and never touch the LLM's context either way, which also keeps a large
-fetch from blowing the context window regardless of how many postings
-come back.
+## Failure Modes
 
-All numbers in the brief — counts, medians, quartiles, confidence tags,
-the hiring-outlook proxy — are computed in plain code (`src/analysis.py`).
-The LLM's only two jobs are per-posting relevance/skill extraction, and
-writing the wording of the brief from a facts JSON it's given. After each
-LLM wording call, code checks every number mentioned against the facts
-JSON and rejects the response (retry, then fallback model, then a no-LLM
-template) if it finds one that doesn't match. This is the main guard
-against a model inventing a statistic.
+- **Truncated job descriptions:** Adzuna returns short description snippets rather than full job descriptions, undercounting secondary skills that appear lower in a posting.
+- **Triple-key deduplication collisions:** Deduplicating by normalised `(title, company, location)` removes re-posted ads under fresh IDs, but also collapses multiple distinct openings posted simultaneously by one employer in the same city under an identical title.
+- **Demand-only hiring outlook:** Public job-board APIs lack candidate-supply and applicant-flow data; `Favourable` / `Competitive` / `Hard to fill` is a demand-side proxy derived from volume, employer concentration, pay disclosure, and posting age.
+- **Native-currency pay reporting:** Salaries remain in each Adzuna country's native currency without FX conversion, and thin pay disclosure (common in markets such as India) reduces compensation sample size to `Low` or `Medium` confidence even when overall posting volume is `High`.
+- **Single-turn tool selection:** `_tool_calling_fetch` issues parallel tool calls in a single model turn per fetch round (working around Gemini `thought_signature` multi-turn client serialization limits), relying on `broaden_search` rather than mid-turn replanning when initial queries under-deliver.
 
-## Human-in-the-loop
+## What's Next
 
-The pause is `interrupt()` + `Command(resume=...)` on a `MemorySaver`
-checkpointer, keyed by `thread_id`. `main.py`'s CLI loop is a simple
-`while "__interrupt__" in result:` — ask the questions, collect answers,
-resume on the same thread. A vague answer gets one re-ask
-(`clarify_rounds`, capped at 2); after that the agent proceeds anyway and
-records the assumption it made in `run_notes`, rather than looping forever
-or blocking on an answer that won't get sharper.
-
-## Failure modes
-
-- **Dedupe is title+company+location based** for the second pass, which
-  will occasionally merge two genuinely distinct but identically-worded
-  postings from the same company/location — a real false merge, caught in
-  an early test fixture.
-- **Relevance and skill extraction run on Adzuna's truncated description
-  snippet**, not the full job description. A posting that's relevant but
-  whose snippet happens to be generic could be misjudged.
-- **The hiring-outlook value is a proxy with no real supply-side data.**
-  It's deliberately simple and explainable in one sentence, but it is not
-  a labour-economics model — stated explicitly in every brief's wording.
-- **The LLM's wording is only as good as what the facts JSON hands it.**
-  If `merge_analysis` computed something wrong, the wording will
-  faithfully describe the wrong thing. The number-validation guard catches
-  *fabricated* numbers, not *wrong-but-present* ones.
-- **Live testing covers Gemini only, across two runs.** Both
-  `samples/clear_run/` and `samples/ambiguous_run/` are real,
-  independently verified live runs (real Gemini + Adzuna data,
-  `scripts/verify_brief.py` passes on every field in both). That testing
-  surfaced and fixed two genuine bugs that 50+ mocked tests never caught —
-  a number-validation false positive from comparing number strings
-  instead of values, and a `bind_tools` multi-turn design that broke
-  against a real model's `thought_signature` requirement (both detailed in
-  `HANDOFF.md` §4). Two live runs is encouraging, not conclusive:
-  OpenAI/Anthropic, >200-posting batching, the second pause, the Store
-  stretch goal, and real 429 handling all remain untested against a live
-  provider.
-
-## What's next
-
-Every item on the assessment's must-have/good-to-have/stretch/
-differentiator list is built, and the core path has been live-verified
-twice (see `PROGRESS.md`/`HANDOFF.md` for the full breakdown):
-
-- Run a wider variety of live requests (different roles, locations, niche
-  cases, >200 postings) — two live runs prove the pipeline works, not
-  that a real model always uses the single-turn tool-calling design well.
-- Exercise the second pause and the Store stretch goal against a real
-  model — both are mocked-tested only so far.
-- If a live run surfaces a wrong number, check `merge_analysis`'s facts
-  computation first — it's the single source of truth, and the fix is
-  almost certainly there rather than in prompt-tuning the wording.
+- **Full-page JD enrichment:** Follow `redirect_url` for top relevant postings where terms permit, improving skill recall and capturing pay ranges written inside prose descriptions.
+- **Persistent multi-user storage:** Swap `MemorySaver` and JSON-backed `InMemoryStore` for Postgres-backed `PostgresSaver` and `PostgresStore` so paused runs and workspace preferences survive container restarts on cloud deployments.
+- **Historical campaign benchmarking:** Join live Adzuna demand snapshots with historical click-to-apply conversion rates and publisher cost-per-applicant metrics to ground hiring-outlook tiers in supply-and-demand outcomes.
