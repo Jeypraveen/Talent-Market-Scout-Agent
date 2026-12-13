@@ -266,10 +266,13 @@ Every environment variable read by `src/config.py` and `src/tools.py` is documen
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `LLM_PROVIDER` | No | `gemini` | Active LLM provider: `gemini`, `openai`, or `anthropic`. |
+| `LLM_PROVIDER` | No | `gemini` | Active LLM provider: `gemini`, `openai`, `anthropic`, or `groq`. |
 | `LLM_MODEL` | Conditional | `gemini-flash-latest` (for `gemini`) | Model name for `LLM_PROVIDER`. Required explicitly for `openai` (e.g. `gpt-4o-mini`) and `anthropic` (e.g. `claude-haiku-4-5-20251001`). |
-| `FALLBACK_MODEL` | No | *(empty)* | Secondary model tried when `LLM_MODEL` fails structured-output or number validation twice. |
+| `FALLBACK_PROVIDER` | No | *(empty)* | Optional provider used when the primary hits a quota (429), auth, or validation failure. Defaults to Groq automatically when `GROQ_API_KEY` is set. |
+| `FALLBACK_MODEL` | No | *(empty)* | Optional model name for the fallback provider. |
 | `GEMINI_API_KEY` | When `LLM_PROVIDER=gemini` | *(empty)* | Google AI Studio key (`https://aistudio.google.com/app/apikey`). |
+| `GROQ_API_KEY` | For automatic fallback (or `LLM_PROVIDER=groq`) | *(empty)* | Groq free-tier key (`https://console.groq.com/keys`). |
+| `GROQ_MODEL` | No | `openai/gpt-oss-120b` | Groq model used for fallback (supports structured output and tool calling). |
 | `OPENAI_API_KEY` | When `LLM_PROVIDER=openai` | *(empty)* | OpenAI API key (`https://platform.openai.com/api-keys`). |
 | `ANTHROPIC_API_KEY` | When `LLM_PROVIDER=anthropic` | *(empty)* | Anthropic API key (`https://console.anthropic.com/settings/keys`). |
 | `ADZUNA_APP_ID` | Yes (live runs) | *(empty)* | Adzuna application ID (`https://developer.adzuna.com/`). |
@@ -287,6 +290,11 @@ Every environment variable read by `src/config.py` and `src/tools.py` is documen
 - **Google Gemini:** `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-flash-latest`, `GEMINI_API_KEY=...`
 - **OpenAI:** `LLM_PROVIDER=openai`, `LLM_MODEL=gpt-4o-mini`, `OPENAI_API_KEY=...`
 - **Anthropic:** `LLM_PROVIDER=anthropic`, `LLM_MODEL=claude-haiku-4-5-20251001`, `ANTHROPIC_API_KEY=...`
+- **Groq (primary):** `LLM_PROVIDER=groq`, `GROQ_API_KEY=...`, `GROQ_MODEL=openai/gpt-oss-120b`
+
+### Automatic Fallback (Gemini quota exhausted)
+
+Set `GROQ_API_KEY` in `.env` and every LLM call site (clarification, answer validation, tool selection, batch extraction, and brief wording) retries once on the primary model and then fails over to Groq on a `429` quota, rate-limit, or auth error. Quota and auth errors skip the primary retry so the failover takes about two seconds. Override with `FALLBACK_PROVIDER` / `FALLBACK_MODEL` for any other provider. If neither is configured, the brief falls back to the deterministic Python template.
 
 ---
 
@@ -395,7 +403,7 @@ Live checks in `tests/test_live_smoke.py` are skipped unless `-m live` is passed
 | Command | External Calls | Verification Target |
 |---|---|---|
 | `pytest -q -m live -k location_map` | **0 LLM, 0 Adzuna** | Resolves 20 cities, states, and countries across `map_location_to_country`. |
-| `pytest -q -m live -k llm` | **3 LLM, 0 Adzuna** | Tests plain generation, `with_structured_output`, and `bind_tools` against the live model. |
+| `pytest -q -m live -k llm` | **3 LLM, 0 Adzuna** | Tests plain generation, `with_structured_output`, and `bind_tools` against the live model (fails over to Groq on Gemini quota errors). |
 | `pytest -q -m live -k adzuna` | **0 LLM, 1 Adzuna** | Makes **1 live Adzuna call** (`results_per_page=1`) and asserts every required schema field. |
 
 ### 3. Independent Raw-Posting Brief Auditor

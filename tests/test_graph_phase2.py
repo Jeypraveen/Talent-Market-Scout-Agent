@@ -80,6 +80,60 @@ def test_malformed_then_fabricated_number_falls_back_to_fallback_model(monkeypat
     assert "99999999" not in str(result["brief"])
 
 
+def test_full_graph_fails_over_when_primary_provider_hits_429_on_every_node(monkeypatch, many_postings):
+    """If the primary LLM (e.g. Gemini) raises 429 quota errors on EVERY node
+    (check_clarity, validate_answers, bind_tools fetch, batch extraction, and
+    write_brief), the entire pause/resume graph must complete seamlessly on the
+    fallback model (e.g. Groq) without breaking state, reducers, or routing."""
+    from langgraph.types import Command
+
+    class Dead429Primary:
+        def bind_tools(self, tools):
+            return self
+
+        def with_structured_output(self, schema):
+            return self
+
+        def invoke(self, prompt):
+            raise RuntimeError("429 ResourceExhausted: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+
+    groq_fallback = ScriptedStructuredLLM()
+    groq_fallback.queue(ClarifyingQuestions, [ClarifyingQuestions(
+        is_clear=False, questions=["Which engineering discipline?", "Which city in Texas?"],
+    )])
+    groq_fallback.queue(AnswerAssessment, [AnswerAssessment(
+        is_vague=False, follow_up_questions=[], assumption_if_proceeding="",
+        resolved_role="Software Engineer", resolved_location="Austin, Texas",
+    )])
+    groq_fallback.queue(PostingExtractionBatch, [make_extraction(many_postings)])
+    groq_fallback.queue(BriefWording, [BriefWording(
+        summary="Recovered full run via fallback provider.",
+        insights=[InsightWording(key="demand_volume", text="35 postings analysed.")],
+        recommended_job_title="Software Engineer",
+        recommended_salary_band="n/a",
+        recommended_top_skills=["Python", "SQL"],
+        hiring_outlook_reason="Balanced demand.",
+    )])
+    queue_simple_fetch(monkeypatch, groq_fallback, many_postings)
+
+    primary = Dead429Primary()
+    monkeypatch.setattr(
+        config_module,
+        "get_llm",
+        lambda *a, use_fallback=False, **k: groq_fallback if use_fallback else primary,
+    )
+
+    app = build_graph()
+    cfg = _thread_config()
+    paused = app.invoke({"raw_request": "Engineer, Texas", "request": {"role": "Engineer", "location": "Texas"}}, config=cfg)
+    assert "__interrupt__" in paused
+    resumed = app.invoke(Command(resume=["Software Engineer", "Austin, Texas"]), config=cfg)
+    assert "__interrupt__" not in resumed
+    assert resumed["request"]["role"] == "Software Engineer"
+    assert resumed["brief"]["summary"] == "Recovered full run via fallback provider."
+    assert len(resumed["postings"]) == 35
+
+
 def test_no_fallback_configured_uses_template(monkeypatch, many_postings):
     """Primary fails validation twice and no FALLBACK_MODEL/key is
     configured -> no-LLM template brief, run never crashes."""

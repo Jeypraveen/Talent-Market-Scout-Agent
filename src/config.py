@@ -101,23 +101,50 @@ class MissingAPIKeyError(RuntimeError):
 def get_llm(model_override: Optional[str] = None, use_fallback: bool = False):
     """Build a chat model for whichever provider LLM_PROVIDER names.
 
-    use_fallback=True builds from FALLBACK_MODEL instead of LLM_MODEL, used by
-    the retry-then-fallback-then-template chain in analysis/nodes.
+    use_fallback=True resolves FALLBACK_PROVIDER / FALLBACK_MODEL first, and
+    automatically fails over to Groq (GROQ_API_KEY + GROQ_MODEL, default
+    'openai/gpt-oss-120b') when the primary provider (e.g. Gemini) hits
+    rate or daily quota limits.
     """
     provider = (_get_setting("LLM_PROVIDER") or "gemini").lower()
-    if provider not in ("gemini", "openai", "anthropic"):
-        raise ValueError(f"Unknown LLM_PROVIDER: {provider!r} (gemini|openai|anthropic)")
+    valid_providers = ("gemini", "openai", "anthropic", "groq")
+    if provider not in valid_providers:
+        raise ValueError(f"Unknown LLM_PROVIDER: {provider!r} (gemini|openai|anthropic|groq)")
 
-    model_key = "FALLBACK_MODEL" if use_fallback else "LLM_MODEL"
-    # gemini-flash-latest: confirmed live-working for structured output and
-    # bind_tools (see docs/DESIGN_NOTES.md) — gemini-2.5-flash is deprecated
-    # for new users as of this writing, found the same way.
-    default_model = "gemini-flash-latest" if provider == "gemini" else None
-    model = model_override or _get_setting(model_key) or default_model
+    if use_fallback:
+        fb_provider = (_get_setting("FALLBACK_PROVIDER") or "").strip().lower()
+        fb_model = (_get_setting("FALLBACK_MODEL") or "").strip()
+        if fb_provider:
+            if fb_provider not in valid_providers:
+                raise ValueError(f"Unknown FALLBACK_PROVIDER: {fb_provider!r} (gemini|openai|anthropic|groq)")
+            provider = fb_provider
+            default_fb = (_get_setting("GROQ_MODEL") or "openai/gpt-oss-120b") if provider == "groq" else None
+            model = model_override or fb_model or default_fb
+        elif fb_model:
+            model = model_override or fb_model
+        elif provider != "groq" and _get_setting("GROQ_API_KEY"):
+            provider = "groq"
+            model = model_override or _get_setting("GROQ_MODEL") or "openai/gpt-oss-120b"
+        else:
+            raise MissingAPIKeyError(
+                "Missing FALLBACK_MODEL or GROQ_API_KEY: copy .env.example to .env and set it."
+            )
+    else:
+        # gemini-flash-latest: confirmed live-working for structured output and
+        # bind_tools (see docs/DESIGN_NOTES.md) — gemini-2.5-flash is deprecated
+        # for new users as of this writing.
+        if provider == "gemini":
+            default_model = "gemini-flash-latest"
+        elif provider == "groq":
+            default_model = _get_setting("GROQ_MODEL") or "openai/gpt-oss-120b"
+        else:
+            default_model = None
+        model = model_override or _get_setting("LLM_MODEL") or default_model
 
     if not model:
+        missing_name = "FALLBACK_MODEL" if use_fallback else "LLM_MODEL"
         raise MissingAPIKeyError(
-            f"Missing {model_key}: copy .env.example to .env and set it."
+            f"Missing {missing_name}: copy .env.example to .env and set it."
         )
 
     if provider == "gemini":
@@ -127,17 +154,31 @@ def get_llm(model_override: Optional[str] = None, use_fallback: bool = False):
                 "Missing GEMINI_API_KEY: copy .env.example to .env"
             )
         from langchain_google_genai import ChatGoogleGenerativeAI
-        # thinking_budget=0: found live (not in mocked tests, which can't
-        # catch this) that Gemini's newer "thinking" models attach a
-        # thought_signature to function-call parts that must be echoed back
-        # unmodified on the next turn; the installed langchain-google-genai
-        # (2.1.12, latest at time of writing) doesn't round-trip it through
-        # a multi-turn bind_tools loop, so a second tool call in the same
-        # loop fails with INVALID_ARGUMENT. Disabling thinking sidesteps the
-        # requirement entirely -- safe here since every Gemini call in this
-        # app is a mechanical extraction/classification/wording task, not
-        # one that benefits from extended reasoning.
-        return ChatGoogleGenerativeAI(model=model, google_api_key=key, temperature=0, thinking_budget=0)
+        # Keep max_retries low when a fallback (e.g. Groq) is configured so a
+        # 429 free-tier quota error fails over in ~2s instead of stalling 66s.
+        has_fallback = bool(_get_setting("FALLBACK_MODEL") or _get_setting("FALLBACK_PROVIDER") or _get_setting("GROQ_API_KEY"))
+        return ChatGoogleGenerativeAI(
+            model=model,
+            google_api_key=key,
+            temperature=0,
+            thinking_budget=0,
+            max_retries=1 if has_fallback else 2,
+        )
+
+    if provider == "groq":
+        key = _get_setting("GROQ_API_KEY")
+        if not key:
+            raise MissingAPIKeyError(
+                "Missing GROQ_API_KEY: copy .env.example to .env"
+            )
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(
+            model=model,
+            api_key=key,
+            base_url="https://api.groq.com/openai/v1",
+            temperature=0,
+            max_retries=3,
+        )
 
     if provider == "openai":
         key = _get_setting("OPENAI_API_KEY")
@@ -155,7 +196,7 @@ def get_llm(model_override: Optional[str] = None, use_fallback: bool = False):
                 "Missing ANTHROPIC_API_KEY: copy .env.example to .env"
             )
         from langchain_anthropic import ChatAnthropic
-        return ChatAnthropic(model=model, api_key=key, temperature=0)
+        return ChatAnthropic(model=model, api_key=key, temperature=0, max_tokens=8192)
 
 
 def get_adzuna_credentials() -> tuple[str, str]:

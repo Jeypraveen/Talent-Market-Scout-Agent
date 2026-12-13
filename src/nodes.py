@@ -30,6 +30,49 @@ def _chunk(items: list, size: int) -> list[list]:
     return [items[i : i + size] for i in range(0, len(items), size)] or [[]]
 
 
+def _is_quota_or_auth_error(exc: Exception) -> bool:
+    low = str(exc).lower()
+    return any(
+        t in low
+        for t in ("429", "quota", "resourceexhausted", "resource_exhausted", "rate limit", "rate_limit", "401", "403", "suspended", "api_key_invalid")
+    )
+
+
+def _invoke_with_fallback(call_fn, llm: Any = None):
+    """Execute `call_fn(model)` on primary `get_llm()`, retrying once on
+    transient errors and automatically failing over to `get_llm(use_fallback=True)`
+    (for example Groq when Gemini quota is exhausted)."""
+    from src.config import MissingAPIKeyError, get_llm as _get_llm
+
+    primary = llm if llm is not None else _get_llm()
+    last_exc: Optional[Exception] = None
+    for _ in range(2):
+        try:
+            out = call_fn(primary)
+            if out is not None:
+                return out
+        except MissingAPIKeyError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if _is_quota_or_auth_error(exc):
+                break
+
+    if llm is None:
+        try:
+            fallback = _get_llm(use_fallback=True)
+        except MissingAPIKeyError:
+            fallback = None
+        if fallback is not None:
+            out = call_fn(fallback)
+            if out is not None:
+                return out
+
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("LLM returned empty response")
+
+
 def intake(state: AgentState) -> dict:
     """Step 1. Parse the raw request into the typed HiringRequest. Very light
     touch — we deliberately do NOT try to resolve ambiguity here; that's
@@ -101,9 +144,6 @@ def check_clarity(state: AgentState, llm: Any = None) -> dict:
     """Decide if role+location are specific enough to search on, and if not,
     draft 1-3 clarifying questions. Writes clarifying_questions to state;
     the clarify node (next) does nothing but read it and pause."""
-    from src.config import get_llm as _get_llm
-    model = llm or _get_llm()
-    structured = model.with_structured_output(ClarifyingQuestions)
     request = state["request"]
     prompt = (
         "A hiring request was given with role={role!r} and location={location!r}. "
@@ -111,7 +151,9 @@ def check_clarity(state: AgentState, llm: Any = None) -> dict:
         "is too vague — could be software/civil/mechanical; 'Texas' is too vague — "
         "city or whole state?). If unclear, write 1-3 short clarifying questions."
     ).format(role=request.get("role", ""), location=request.get("location", ""))
-    result: ClarifyingQuestions = structured.invoke(prompt)
+    result: ClarifyingQuestions = _invoke_with_fallback(
+        lambda m: m.with_structured_output(ClarifyingQuestions).invoke(prompt), llm
+    )
     return {"clarifying_questions": [] if result.is_clear else result.questions}
 
 
@@ -136,9 +178,6 @@ def clarify(state: AgentState) -> dict:
 def validate_answers(state: AgentState, llm: Any = None) -> dict:
     """Separate from clarify on purpose: this is where the (now-safe, since
     we're past interrupt()) LLM call and clarify_rounds counter live."""
-    from src.config import get_llm as _get_llm
-    model = llm or _get_llm()
-    structured = model.with_structured_output(AnswerAssessment)
     request = state["request"]
     answers = state.get("user_answers", [])
     rounds = state.get("clarify_rounds", 0) + 1
@@ -150,7 +189,9 @@ def validate_answers(state: AgentState, llm: Any = None) -> dict:
         "Populate resolved_role and resolved_location with the updated, specific role "
         "and location incorporating the user's answers (empty string only if unchanged)."
     )
-    result: AnswerAssessment = structured.invoke(prompt)
+    result: AnswerAssessment = _invoke_with_fallback(
+        lambda m: m.with_structured_output(AnswerAssessment).invoke(prompt), llm
+    )
 
     # Bug fix: the answers used to be logged but never applied, so the search
     # still ran on the vague original (e.g. 'Engineer', 'Texas'). Apply them.
@@ -257,28 +298,43 @@ def review_plan(state: AgentState) -> dict:
 
 def _extract_relevance_and_skills(postings: list[dict], role: str, llm: Any = None) -> dict[str, PostingExtractionBatch]:
     """Batched LLM call: for each posting, is it actually relevant to `role`,
-    and what skills does its (truncated) description mention. Batched at
-    config.batch_size() so a large fetch stays within the context window —
-    this is the real reason batching exists for THIS call, unlike the
-    analyse stage's batching which is a pure-code aggregation split.
+    and what skills does its description mention. Batched at config.batch_size()
+    so a large fetch stays within the context window, with automatic sub-chunk
+    splitting (15 postings) if a free-tier fallback model has a tight TPM cap.
     Returns {posting_id: PostingExtraction}."""
-    from src.config import batch_size, get_llm as _get_llm
+    from src.config import batch_size
 
-    model = llm or _get_llm()
-    structured = model.with_structured_output(PostingExtractionBatch)
+    def _build_prompt(items: list[dict]) -> str:
+        return (
+            f"Target role: {role!r}. For each posting below, decide if it genuinely "
+            f"matches this role (is_relevant) and list the skills/technologies its "
+            f"description mentions (skills).\n\n"
+            + "\n".join(f"- id={p['id']!r} title={p['title']!r} description={p.get('description', '')!r}" for p in items)
+        )
+
     out: dict[str, Any] = {}
     for chunk in _chunk(postings, batch_size()):
         if not chunk:
             continue
-        prompt = (
-            f"Target role: {role!r}. For each posting below, decide if it genuinely "
-            f"matches this role (is_relevant) and list the skills/technologies its "
-            f"description mentions (skills).\n\n"
-            + "\n".join(f"- id={p['id']!r} title={p['title']!r} description={p.get('description', '')[:300]!r}" for p in chunk)
-        )
-        result: PostingExtractionBatch = structured.invoke(prompt)
-        for item in result.extractions:
-            out[item.posting_id] = item
+        try:
+            prompt = _build_prompt(chunk)
+            result: PostingExtractionBatch = _invoke_with_fallback(
+                lambda m, p=prompt: m.with_structured_output(PostingExtractionBatch).invoke(p), llm
+            )
+            for item in result.extractions:
+                out[item.posting_id] = item
+        except Exception as exc:
+            # Free-tier fallback models (e.g. Groq 8k TPM) can reject a 50-item
+            # batch on token size; retry in smaller 15-item slices before raising.
+            if len(chunk) <= 15 or not any(t in str(exc).lower() for t in ("413", "429", "tokens", "too large", "rate_limit")):
+                raise
+            for sub in _chunk(chunk, 15):
+                sub_prompt = _build_prompt(sub)
+                sub_res: PostingExtractionBatch = _invoke_with_fallback(
+                    lambda m, p=sub_prompt: m.with_structured_output(PostingExtractionBatch).invoke(p), llm
+                )
+                for item in sub_res.extractions:
+                    out[item.posting_id] = item
     return out
 
 
@@ -319,10 +375,8 @@ def _tool_calling_fetch(plan: dict, llm: Any = None) -> tuple[list[dict], int, l
     """
     from langchain_core.messages import HumanMessage, SystemMessage
 
-    from src.config import get_llm as _get_llm
     from src.tools import adzuna_search
 
-    model = (llm or _get_llm()).bind_tools([adzuna_search])
     messages = [
         SystemMessage(content=(
             "You are gathering job postings for a labour-market analysis. "
@@ -343,7 +397,9 @@ def _tool_calling_fetch(plan: dict, llm: Any = None) -> tuple[list[dict], int, l
     open_jobs_count = 0
     errors: list[str] = []
 
-    response = model.invoke(messages)
+    response = _invoke_with_fallback(
+        lambda m: m.bind_tools([adzuna_search]).invoke(messages), llm
+    )
     tool_calls = (getattr(response, "tool_calls", None) or [])[:MAX_TOOL_CALLS_PER_FETCH]
     for tool_call in tool_calls:
         try:
@@ -586,10 +642,13 @@ def write_brief(state: AgentState, llm: Any = None) -> dict:
         return candidate
 
     primary_model = llm if llm is not None else _get_llm()
-    # Attempt 1: primary model. Attempt 2: retry primary once (rule #14 —
-    # transient malformed output is common and often self-corrects). Attempt
-    # 3: FALLBACK_MODEL, if configured. Then give up to the template.
-    for attempt_model in (primary_model, primary_model, "__fallback__"):
+    # Attempt 1: primary model. Attempt 2: retry primary once on transient/number
+    # errors (skipped immediately on 429/auth errors). Attempt 3: fallback model
+    # (e.g. Groq when GROQ_API_KEY is set). Then fall back to the code template.
+    skip_primary_retry = False
+    for idx, attempt_model in enumerate((primary_model, primary_model, "__fallback__")):
+        if idx == 1 and skip_primary_retry:
+            continue
         model = attempt_model
         if model == "__fallback__":
             try:
@@ -598,7 +657,9 @@ def write_brief(state: AgentState, llm: Any = None) -> dict:
                 break
         try:
             wording = _try_call(model)
-        except Exception:
+        except Exception as exc:
+            if idx == 0 and _is_quota_or_auth_error(exc):
+                skip_primary_retry = True
             wording = None
         if wording is not None:
             break

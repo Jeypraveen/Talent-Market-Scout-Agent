@@ -66,6 +66,8 @@ def test_get_llm_switches_provider_correctly(monkeypatch):
 
 def test_get_llm_fallback_uses_fallback_model_env(monkeypatch):
     captured = _fake_provider_module(monkeypatch, "langchain_anthropic", "ChatAnthropic")
+    monkeypatch.delenv("FALLBACK_PROVIDER", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setenv("LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("LLM_MODEL", "claude-main")
     monkeypatch.setenv("FALLBACK_MODEL", "claude-fallback")
@@ -73,6 +75,56 @@ def test_get_llm_fallback_uses_fallback_model_env(monkeypatch):
 
     get_llm(use_fallback=True)
     assert captured["model"] == "claude-fallback"
+    assert captured["max_tokens"] == 8192
+
+
+def test_get_llm_auto_fallback_to_groq_when_gemini_quota_exhausted(monkeypatch):
+    """When Gemini is primary and GROQ_API_KEY is set, get_llm(use_fallback=True)
+    and _invoke_with_fallback automatically switch to Groq on 429 quota errors."""
+    from src.nodes import _invoke_with_fallback
+
+    captured = {}
+
+    class FakeChatOpenAI:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def with_structured_output(self, schema, **kwargs):
+            captured["structured_method"] = kwargs.get("method")
+            return self
+
+        def invoke(self, prompt):
+            return "recovered-via-groq"
+
+    import sys
+    import types
+    fake_mod = types.ModuleType("langchain_openai")
+    fake_mod.ChatOpenAI = FakeChatOpenAI
+    monkeypatch.setitem(sys.modules, "langchain_openai", fake_mod)
+
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-key")
+    monkeypatch.delenv("FALLBACK_MODEL", raising=False)
+    monkeypatch.delenv("FALLBACK_PROVIDER", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test-key")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+    fb_model = get_llm(use_fallback=True)
+    assert captured["base_url"] == "https://api.groq.com/openai/v1"
+    assert captured["api_key"] == "gsk-test-key"
+    assert captured["model"] == "openai/gpt-oss-120b"
+    assert captured["max_retries"] == 3
+
+    class ExhaustedGemini:
+        def invoke(self, prompt):
+            raise RuntimeError("429 ResourceExhausted: GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+
+    monkeypatch.setattr(
+        config_module,
+        "get_llm",
+        lambda use_fallback=False, **k: fb_model if use_fallback else ExhaustedGemini(),
+    )
+    assert _invoke_with_fallback(lambda m: m.invoke("hi")) == "recovered-via-groq"
 
 
 def test_map_location_to_country_known_and_unknown():

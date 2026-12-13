@@ -10,7 +10,8 @@ from dotenv import load_dotenv
 from langchain_core.tools import tool
 from pydantic import BaseModel
 
-from src.config import get_adzuna_credentials, get_llm, map_location_to_country
+from src.config import get_adzuna_credentials, map_location_to_country
+from src.nodes import _invoke_with_fallback
 from src.tools import ADZUNA_BASE, _normalise_posting, _request_with_backoff
 
 
@@ -26,19 +27,23 @@ def _dummy_add(a: int, b: int) -> int:
 
 @pytest.mark.live
 def test_live_llm():
-    """Zero-Adzuna live check of the configured LLM: plain invoke, Pydantic
-    structured output, and bind_tools tool calling."""
+    """Zero-Adzuna live check of the configured LLM (including automatic
+    failover to Groq when primary Gemini hits free-tier quota): plain invoke,
+    Pydantic structured output, and bind_tools tool calling."""
     load_dotenv()
-    model = get_llm()
 
-    plain = model.invoke("Reply with the single word OK.")
+    plain = _invoke_with_fallback(lambda m: m.invoke("Reply with the single word OK."))
     assert plain.content
 
-    structured = model.with_structured_output(_TinyCheck).invoke("What is 2 + 2? Return answer=4.")
+    structured = _invoke_with_fallback(
+        lambda m: m.with_structured_output(_TinyCheck).invoke("What is 2 + 2? Return answer=4.")
+    )
     assert isinstance(structured, _TinyCheck)
     assert structured.answer == 4
 
-    bound = model.bind_tools([_dummy_add]).invoke("Call _dummy_add with a=2 and b=3.")
+    bound = _invoke_with_fallback(
+        lambda m: m.bind_tools([_dummy_add]).invoke("Call _dummy_add with a=2 and b=3.")
+    )
     assert getattr(bound, "tool_calls", None), "Expected at least one tool call from bind_tools"
     assert bound.tool_calls[0]["name"] == "_dummy_add"
 
