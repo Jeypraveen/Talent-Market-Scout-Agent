@@ -110,7 +110,7 @@ def get_llm(model_override: Optional[str] = None, use_fallback: bool = False):
 
     model_key = "FALLBACK_MODEL" if use_fallback else "LLM_MODEL"
     # gemini-flash-latest: confirmed live-working for structured output and
-    # bind_tools (see HANDOFF.md section 4) — gemini-2.5-flash is deprecated
+    # bind_tools (see docs/DESIGN_NOTES.md) — gemini-2.5-flash is deprecated
     # for new users as of this writing, found the same way.
     default_model = "gemini-flash-latest" if provider == "gemini" else None
     model = model_override or _get_setting(model_key) or default_model

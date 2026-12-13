@@ -432,8 +432,6 @@ Recomputes every count, salary quartile, IQR outlier count, per-insight denomina
 │   ├── DESIGN_NOTES.md             # Extended LangGraph & Gemini protocol notes
 │   ├── GRAPH.md                    # Four architecture & pipeline diagrams
 │   ├── GRAPH_GENERATED.md          # Raw compiled StateGraph Mermaid export
-│   ├── CODE_WALKTHROUGH.md         # File-by-file rationale & interview Q&A
-│   ├── DEMO_SCRIPT.md              # 2–3 minute walkthrough script & Q&A
 │   └── images/                     # High-DPI architecture diagrams & UI preview
 ├── samples/
 │   ├── clear_run/                  # Live verified run ("Data Analyst", "Bangalore")
@@ -462,12 +460,9 @@ Recomputes every count, salary quartile, IQR outlier count, per-insight denomina
 |---|---|
 | [`docs/WRITEUP.md`](docs/WRITEUP.md) | **One-page technical write-up** covering Architecture, Human-in-the-Loop, Failure Modes, and What's Next. |
 | [`docs/GRAPH.md`](docs/GRAPH.md) | Visual architecture reference: `StateGraph`, System Topology, HITL Sequence, and `[CODE]` vs. `[LLM]` Pipeline. |
+| [`docs/GRAPH_GENERATED.md`](docs/GRAPH_GENERATED.md) | Raw `StateGraph` Mermaid topology exported directly via `scripts/generate_graph_diagram.py`. |
 | [`docs/DESIGN_NOTES.md`](docs/DESIGN_NOTES.md) | Deep-dive notes on `interrupt()` idempotency, `Send()` state semantics, `BaseStore` injection, and Gemini tool calling. |
-| [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md) | Module-by-module design breakdown and likely live-interview questions. |
-| [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) | Timed 2–3 minute screen-recording walkthrough and technical Q&A bank. |
-| [`SUBMISSION_GUIDE.md`](SUBMISSION_GUIDE.md) | Pre-submission test commands, Streamlit Cloud deployment steps, and submission checklist. |
-| [`HANDOFF.md`](HANDOFF.md) | Requirement verification matrix, defect log, and architectural invariants. |
-| [`PROGRESS.md`](PROGRESS.md) | Chronological engineering milestone log. |
+| [`samples/README.md`](samples/README.md) | Summary, visual walkthrough, and verification commands for both live sample runs. |
 
 ---
 

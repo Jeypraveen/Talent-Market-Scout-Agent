@@ -1,7 +1,7 @@
 """Streamlit UI smoke tests via streamlit.testing.v1.AppTest — runs app.py
 headlessly in-process, LLM/Adzuna mocked exactly like the graph tests.
 Checks the form -> (clarify pause ->) brief flow renders without raising,
-not pixel-level styling (covered manually per docs/DEMO_SCRIPT.md).
+not pixel-level styling (covered manually in the browser).
 """
 from __future__ import annotations
 

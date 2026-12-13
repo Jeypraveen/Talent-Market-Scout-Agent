@@ -12,3 +12,10 @@ output/
 
 # Never commit the assessment document itself
 Joveo_Talent_Agent_Assessment*.pdf
+
+# Local interview & submission prep notes (kept locally, not published)
+HANDOFF.md
+PROGRESS.md
+SUBMISSION_GUIDE.md
+docs/DEMO_SCRIPT.md
+docs/CODE_WALKTHROUGH.md
