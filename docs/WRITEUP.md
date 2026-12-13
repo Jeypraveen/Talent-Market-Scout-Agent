@@ -2,7 +2,9 @@
 
 ## 1. Architecture: Graph, State, and Design Rationale
 
-The agent is a compiled LangGraph `StateGraph` (`src/graph.py`, `docs/images/system_architecture.png`) over one typed `AgentState` (`src/state.py`). Stage-owned fields (`request`, `search_plan`, `merged_analysis`, `brief`, `run_notes`) use last-write-wins updates, while multi-round and fan-out fields declare reducers: `postings` (`operator.add`), `posting_skills` (`operator.or_`), and `analysis_batches` (`operator.add`).
+The agent is a compiled LangGraph `StateGraph` (`src/graph.py`) over one typed `AgentState` (`src/state.py`). Stage-owned fields (`request`, `search_plan`, `merged_analysis`, `brief`, `run_notes`) use last-write-wins updates, while multi-round and fan-out fields declare reducers: `postings` (`operator.add`), `posting_skills` (`operator.or_`), and `analysis_batches` (`operator.add`).
+
+> **Architecture Diagrams:** [View System Architecture Diagram](images/system_architecture.png) | [View Compiled StateGraph Topology](images/agent_graph.png) | [View All 4 Interactive Mermaid Diagrams](GRAPH.md)
 
 | Stage | Nodes & Routing (`src/nodes.py`) | Design Rationale |
 |---|---|---|
