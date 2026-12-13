@@ -6,7 +6,7 @@
 ![Offline Tests](https://img.shields.io/badge/Offline_Tests-66_Passing-15803D)
 ![License: MIT](https://img.shields.io/badge/License-MIT-475569)
 
-A human-in-the-loop LangGraph and LangChain agent that transforms a hiring request into an evidence-backed talent market brief — open job volume, verified non-predicted compensation benchmarks, most-requested skills, and hiring difficulty — computed deterministically from live Adzuna job postings.
+A human-in-the-loop LangGraph and LangChain agent that transforms a hiring request into an evidence-backed talent market brief (open job volume, verified non-predicted compensation benchmarks, most-requested skills, and hiring difficulty) computed deterministically from live Adzuna job postings.
 
 <!-- DEMO_VIDEO_LINK: Uncomment and insert the unlisted YouTube, Loom, or Google Drive walkthrough URL below once recorded -->
 <!-- **Demo Walkthrough (2–3 min):** [Watch Architecture & Live Execution Walkthrough](https://your-video-url-here) -->
@@ -17,11 +17,6 @@ A human-in-the-loop LangGraph and LangChain agent that transforms a hiring reque
 
 - [Capabilities & Design Highlights](#capabilities--design-highlights)
 - [Architecture & Graph Design](#architecture--graph-design)
-  - [System Architecture](#system-architecture)
-  - [Compiled StateGraph Topology](#compiled-stategraph-topology)
-  - [Typed AgentState Schema](#typed-agentstate-schema)
-  - [Structured Output & Statistical Methodology](#structured-output--statistical-methodology)
-  - [Edge-Case & Failure Resilience](#edge-case--failure-resilience)
 - [Web User Interface](#web-user-interface)
 - [Quick Start](#quick-start)
 - [Configuration & Provider Switching](#configuration--provider-switching)
@@ -69,7 +64,7 @@ flowchart TD
     recall_preferences --> check_clarity["check_clarity"]:::normalNode
     check_clarity --> d_clarity{"Request clear?"}:::decisionNode
 
-    d_clarity -. "no (1 to 3 questions)" .-> clarify[["clarify — interrupt()"]]:::pauseNode
+    d_clarity -. "no (1 to 3 questions)" .-> clarify[["clarify: interrupt()"]]:::pauseNode
     d_clarity -. "yes" .-> plan_search["plan_search"]:::normalNode
 
     clarify --> validate_answers["validate_answers"]:::normalNode
@@ -78,7 +73,7 @@ flowchart TD
     d_validate -. "resolved or max 2 rounds" .-> plan_search
 
     plan_search --> d_plan{"APPROVE_PLAN enabled?"}:::decisionNode
-    d_plan -. "true" .-> review_plan[["review_plan — interrupt()"]]:::pauseNode
+    d_plan -. "true" .-> review_plan[["review_plan: interrupt()"]]:::pauseNode
     d_plan -. "false (default)" .-> fetch_postings["fetch_postings (bind_tools + dedupe + filter)"]:::normalNode
     review_plan --> fetch_postings
 
@@ -231,7 +226,7 @@ Because job-board APIs expose demand rather than candidate supply, `hiring_outlo
 
 `app.py` provides a clean B2B Streamlit interface over the same compiled graph, supporting light and dark themes, custom favicon, multi-question HITL pause/resume on `st.session_state.thread_id`, zero-API sample brief previews, headline KPI cards, compensation and skills tables, skills bar chart, collapsible run notes, friendly error recovery across five failure categories, and JSON/Markdown downloads.
 
-![Talent Market Scout — Streamlit Web UI](docs/images/form.png)
+![Talent Market Scout: Streamlit Web UI](docs/images/form.png)
 
 ---
 
@@ -300,10 +295,10 @@ Every environment variable read by `src/config.py` and `src/tools.py` is documen
 ### Command-Line Interface (`main.py`)
 
 ```bash
-# 1. Clear request — executes end-to-end without pausing
+# 1. Clear request: executes end-to-end without pausing
 python main.py --role "Data Analyst" --location "Bangalore"
 
-# 2. Ambiguous request — pauses via interrupt() and prompts interactively in the terminal
+# 2. Ambiguous request: pauses via interrupt() and prompts interactively in the terminal
 python main.py --role "Engineer" --location "Texas"
 
 # 3. Non-interactive scripted resume + per-node checkpoint trace
@@ -334,8 +329,8 @@ Both directories under [`samples/`](samples/) contain unedited live outputs from
 | Metric / Execution Detail | [`samples/clear_run/`](samples/clear_run/brief.md) | [`samples/ambiguous_run/`](samples/ambiguous_run/brief.md) |
 |---|---|---|
 | **Initial Request** | `"Data Analyst"`, `"Bangalore"` | `"Engineer"`, `"Texas"` |
-| **HITL Pause Triggered?** | No (0 questions asked) | Yes — 2 questions asked; resumed on same `thread_id` |
-| **Clarified Scope** | `Data Analyst` — `Bangalore` (`in`) | `Software Engineer` — `Austin, Texas` (`us`) |
+| **HITL Pause Triggered?** | No (0 questions asked) | Yes (2 questions asked; resumed on same `thread_id`) |
+| **Clarified Scope** | `Data Analyst`, `Bangalore` (`in`) | `Software Engineer`, `Austin, Texas` (`us`) |
 | **Adzuna Open Jobs / Analysed** | `292` open / `66` relevant analysed | `1,573` open / `87` relevant analysed |
 | **Non-Predicted Salaried Postings** | `8` disclosed (`12.1%`, `0` predicted) | `20` disclosed (`23.0%`, `67` predicted excluded) |
 | **Median Annual Salary** | `INR 1,100,000 per year` | `USD 162,350 per year` |
@@ -346,7 +341,7 @@ Both directories under [`samples/`](samples/) contain unedited live outputs from
 ### Excerpt (`samples/ambiguous_run/brief.md`)
 
 ```markdown
-# Talent Market Brief: Software Engineer — Austin, Texas
+# Talent Market Brief: Software Engineer - Austin, Texas
 
 ## Summary
 The market for Software Engineer roles in Austin, Texas shows strong hiring activity, with 1,573 open jobs and 42.5% posted in the last 7 days. Benchmark compensation reflects a median salary of USD 162,350 per year, spanning a salary band of USD 123,909 - 181,787 per year across 20 salaried postings. Hiring remains focused on specialized technical requirements, led by top employers like Elastic.
@@ -367,7 +362,7 @@ The market for Software Engineer roles in Austin, Texas shows strong hiring acti
 
 ## Testing & Independent Verification
 
-### 1. Offline Test Suite (Default — Zero API Keys, Zero Network)
+### 1. Offline Test Suite (Default: Zero API Keys, Zero Network)
 
 ```bash
 pytest -q

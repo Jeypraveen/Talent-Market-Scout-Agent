@@ -1,8 +1,8 @@
-# Talent Market Scout Agent — Technical Write-Up
+# Talent Market Scout Agent - Technical Write-Up
 
 ![System Architecture & Deterministic Data Pipeline](images/system_architecture.png)
 
-## 1. Architecture — Graph, State, and Design Rationale
+## 1. Architecture: Graph, State, and Design Rationale
 
 The agent is a compiled LangGraph `StateGraph` (`src/graph.py`) over a single typed `AgentState` (`src/state.py`). Scalar and stage-owned fields (`request`, `search_plan`, `merged_analysis`, `brief`, `run_notes`) use last-write-wins semantics, whereas fields populated across iterative fetch rounds or parallel workers declare explicit reducers: `postings` (`Annotated[list[JobPosting], operator.add]`), `posting_skills` (`Annotated[dict[str, list[str]], operator.or_]`), and `analysis_batches` (`Annotated[list[dict], operator.add]`).
 
@@ -14,7 +14,7 @@ The agent is a compiled LangGraph `StateGraph` (`src/graph.py`) over a single ty
 | **4. Parallel Analysis** | `Send("analyse_batch", ...)` → `merge_analysis` | Slices >200 postings across parallel `Send` workers, then computes global medians, `1.5x IQR` bounds, skill aliases, confidence tags, and outlook scores in Python (`src/analysis.py`). |
 | **5. Validated Brief** | `write_brief` → `remember_preferences` → `finalize` | Passes pre-formatted strings (`12.1%`, `USD 162,350 per year`) to `BriefWording` and rejects any unverified number > 9 (`primary → retry → FALLBACK_MODEL → deterministic template`). |
 
-## 2. Human-in-the-Loop — Pause and Same-Thread Resume
+## 2. Human-in-the-Loop: Pause and Same-Thread Resume
 
 When `check_clarity` flags an ambiguous role or location (such as `"Engineer"` in `"Texas"`), `route_after_clarity` routes to `clarify`, which contains zero side effects prior to `interrupt({"questions": questions})`. A `MemorySaver` checkpointer keyed by `thread_id` snapshots the graph across CLI input (`main.py`) and Streamlit reruns (`app.py`). Invoking `Command(resume=answers)` on the same `thread_id` enters `validate_answers`, where `AnswerAssessment` extracts `resolved_role` and `resolved_location` and updates `state["request"]` (e.g., `"Software Engineer"` in `"Austin, Texas"`). If answers remain vague, `route_after_validate` re-asks once (`MAX_CLARIFY_ROUNDS = 2`) before proceeding with an assumption logged in `run_notes`. Setting `APPROVE_PLAN=true` activates a second `interrupt()` checkpoint (`review_plan`) for search-plan edits before fetching.
 

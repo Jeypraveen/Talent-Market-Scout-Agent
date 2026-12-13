@@ -19,7 +19,7 @@ flowchart TD
     recall_preferences --> check_clarity["check_clarity"]:::normalNode
     check_clarity --> d_clarity{"Request clear?"}:::decisionNode
 
-    d_clarity -. "no (1 to 3 questions)" .-> clarify[["clarify — interrupt()"]]:::pauseNode
+    d_clarity -. "no (1 to 3 questions)" .-> clarify[["clarify: interrupt()"]]:::pauseNode
     d_clarity -. "yes" .-> plan_search["plan_search"]:::normalNode
 
     clarify --> validate_answers["validate_answers"]:::normalNode
@@ -28,7 +28,7 @@ flowchart TD
     d_validate -. "resolved or max 2 rounds" .-> plan_search
 
     plan_search --> d_plan{"APPROVE_PLAN enabled?"}:::decisionNode
-    d_plan -. "true" .-> review_plan[["review_plan — interrupt()"]]:::pauseNode
+    d_plan -. "true" .-> review_plan[["review_plan: interrupt()"]]:::pauseNode
     d_plan -. "false (default)" .-> fetch_postings["fetch_postings (bind_tools + dedupe + filter)"]:::normalNode
     review_plan --> fetch_postings
 
@@ -150,16 +150,16 @@ Every quantitative metric in the brief is computed in Python (`[CODE]`). The LLM
 
 ```mermaid
 flowchart TD
-    P1["[LLM] Search Tool Selection — model bound with adzuna_search chooses title variants and pages"]:::llmStep
-    P2["[CODE] Adzuna Fetch & Normalisation — content summary vs full postings artifact; strip tracking query params"]:::codeStep
-    P3["[CODE] Two-Pass Deduplication — pass 1 by posting id or URL; pass 2 by normalised (title, company, location)"]:::codeStep
-    P4["[LLM] Batched Relevance & Skill Extraction — PostingExtractionBatch filters off-role postings and extracts raw skills"]:::llmStep
-    P5["[CODE] Volume Check & Parallel Send Fan-Out — broaden search (up to 2 retries) or split into Send('analyse_batch') slices"]:::codeStep
-    P6["[CODE] Deterministic Statistics — exclude predicted pay, annualise, 1.5x IQR outlier filter, quartiles, skill alias merge, outlook proxy"]:::codeStep
-    P7["[LLM] Structured Brief Wording — BriefWording drafts prose strictly from pre-formatted currency and percentage strings"]:::llmStep
-    P8{"[CODE] Number-Validation Guard — every number above 9 present in facts within 1%?"}:::guardStep
-    P8Fallback["[CODE] Deterministic Template Fallback — plain brief built directly from formatted facts"]:::codeStep
-    P9["[CODE] Brief Assembly & Verification — stamp confidence tags, true n_postings, up to 5 real evidence URLs into brief.json & brief.md"]:::codeStep
+    P1["[LLM] Search Tool Selection: model bound with adzuna_search chooses title variants and pages"]:::llmStep
+    P2["[CODE] Adzuna Fetch & Normalisation: content summary vs full postings artifact; strip tracking query params"]:::codeStep
+    P3["[CODE] Two-Pass Deduplication: pass 1 by posting id or URL; pass 2 by normalised (title, company, location)"]:::codeStep
+    P4["[LLM] Batched Relevance & Skill Extraction: PostingExtractionBatch filters off-role postings and extracts raw skills"]:::llmStep
+    P5["[CODE] Volume Check & Parallel Send Fan-Out: broaden search (up to 2 retries) or split into Send('analyse_batch') slices"]:::codeStep
+    P6["[CODE] Deterministic Statistics: exclude predicted pay, annualise, 1.5x IQR outlier filter, quartiles, skill alias merge, outlook proxy"]:::codeStep
+    P7["[LLM] Structured Brief Wording: BriefWording drafts prose strictly from pre-formatted currency and percentage strings"]:::llmStep
+    P8{"[CODE] Number-Validation Guard: every number above 9 present in facts within 1%?"}:::guardStep
+    P8Fallback["[CODE] Deterministic Template Fallback: plain brief built directly from formatted facts"]:::codeStep
+    P9["[CODE] Brief Assembly & Verification: stamp confidence tags, true n_postings, up to 5 real evidence URLs into brief.json & brief.md"]:::codeStep
 
     P1 --> P2 --> P3 --> P4 --> P5 --> P6 --> P7 --> P8
     P8 -. "rejected (retry primary, then FALLBACK_MODEL)" .-> P7

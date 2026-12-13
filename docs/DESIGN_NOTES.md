@@ -9,9 +9,9 @@ Supplementary implementation details supporting the one-page summary in [`docs/W
 In LangGraph (`0.6.11`), calling `interrupt(payload)` raises an internal GraphInterrupt exception that halts the superstep and snapshots state to the checkpointer. When the caller invokes `app.invoke(Command(resume=value), config=cfg)` on the same `thread_id`, LangGraph **re-runs the interrupted node function from the very first line**, substituting `value` as the return value of `interrupt()`.
 
 Placing an LLM call or counter increment above `interrupt()` inside `clarify` would cause that LLM call to execute twice (potentially generating different questions on resume than the ones already answered). Splitting the stage into:
-1. `check_clarity` — calls `ClarifyingQuestions` once and writes `clarifying_questions` to state,
-2. `clarify` — reads `clarifying_questions` and calls `interrupt()` with zero side effects beforehand, and
-3. `validate_answers` — evaluates the resumed answers, increments `clarify_rounds`, and writes `resolved_role` / `resolved_location` back into `state["request"]`
+1. `check_clarity`: calls `ClarifyingQuestions` once and writes `clarifying_questions` to state,
+2. `clarify`: reads `clarifying_questions` and calls `interrupt()` with zero side effects beforehand, and
+3. `validate_answers`: evaluates the resumed answers, increments `clarify_rounds`, and writes `resolved_role` / `resolved_location` back into `state["request"]`
 
 guarantees idempotent pause/resume behavior. The optional second pause (`review_plan`) follows the identical zero-side-effect pattern.
 
@@ -21,7 +21,7 @@ guarantees idempotent pause/resume behavior. The optional second pause (`review_
 
 Testing `review_plan` surfaced two non-obvious runtime behaviors in `langgraph==0.6.11`:
 - **`Command(resume=None)` raises `UnboundLocalError`** inside LangGraph's internal resume loop because an internal variable is bound only inside an `if resume is not None:` branch and referenced unconditionally afterwards.
-- **`Command(resume={})` fails to resolve the pending interrupt.** LangGraph distinguishes a single dict resume payload from an `{interrupt_id: value}` map by testing whether all keys look like xxh3 hex digests — a predicate that evaluates vacuously `True` on an empty dict `{}`. Consequently, `"approve plan as-is"` uses `Command(resume=True)` rather than `None` or `{}`.
+- **`Command(resume={})` fails to resolve the pending interrupt.** LangGraph distinguishes a single dict resume payload from an `{interrupt_id: value}` map by testing whether all keys look like xxh3 hex digests, a predicate that evaluates vacuously `True` on an empty dict `{}`. Consequently, `"approve plan as-is"` uses `Command(resume=True)` rather than `None` or `{}`.
 
 ---
 
