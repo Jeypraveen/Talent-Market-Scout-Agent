@@ -8,6 +8,8 @@
 
 A human-in-the-loop LangGraph and LangChain agent that transforms a hiring request into an evidence-backed talent market brief (open job volume, verified non-predicted compensation benchmarks, most-requested skills, and hiring difficulty) computed deterministically from live Adzuna job postings.
 
+> 💡 **Tip for Reviewers:** To view the video or write-up in a new tab without losing this page, please **Cmd + Click** (For Mac) or **Ctrl + Click** (For Windows) the buttons below.
+
 <br>
 
 [![Watch Demo Video](https://img.shields.io/badge/▶_Watch_Demo_Video-1FA463?style=for-the-badge&logo=googledrive&logoColor=white)](https://drive.google.com/file/d/1bNm04sHAu8-hhrfIhhLblULaY-c5X6bv/view?usp=sharing)&emsp;[![Read Technical Write-Up](https://img.shields.io/badge/📄_Read_Technical_Write--Up-1E3A5F?style=for-the-badge&logo=github&logoColor=white)](docs/WRITEUP.md)
