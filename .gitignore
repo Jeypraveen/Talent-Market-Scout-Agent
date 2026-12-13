@@ -10,8 +10,9 @@ output/
 *.egg-info/
 .DS_Store
 
-# Never commit the assessment document itself
+# Never commit the assessment document or raw screen recordings
 Joveo_Talent_Agent_Assessment*.pdf
+*.mp4
 
 # Local interview & submission prep notes (kept locally, not published)
 HANDOFF.md

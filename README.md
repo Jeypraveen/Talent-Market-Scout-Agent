@@ -8,8 +8,10 @@
 
 A human-in-the-loop LangGraph and LangChain agent that transforms a hiring request into an evidence-backed talent market brief (open job volume, verified non-predicted compensation benchmarks, most-requested skills, and hiring difficulty) computed deterministically from live Adzuna job postings.
 
-<!-- DEMO_VIDEO_LINK: Uncomment and insert the unlisted YouTube, Loom, or Google Drive walkthrough URL below once recorded -->
-<!-- **Demo Walkthrough (2–3 min):** [Watch Architecture & Live Execution Walkthrough](https://your-video-url-here) -->
+<br>
+
+[![Watch Demo Video](https://img.shields.io/badge/▶_Watch_Demo_Video-1FA463?style=for-the-badge&logo=googledrive&logoColor=white)](https://drive.google.com/file/d/1bNm04sHAu8-hhrfIhhLblULaY-c5X6bv/view?usp=sharing)&emsp;[![Read Technical Write-Up](https://img.shields.io/badge/📄_Read_Technical_Write--Up-1E3A5F?style=for-the-badge&logo=github&logoColor=white)](docs/WRITEUP.md)
+<br>
 
 ---
 
@@ -471,6 +473,7 @@ Recomputes every count, salary quartile, IQR outlier count, outlook tier and cau
 
 | Document | Purpose |
 |---|---|
+| [Demo Video Walkthrough (2-3 min)](https://drive.google.com/file/d/1bNm04sHAu8-hhrfIhhLblULaY-c5X6bv/view?usp=sharing) | **Live walkthrough video** covering System Architecture, Human-in-the-Loop execution, Market Brief phases, and Sample Runs. |
 | [`docs/WRITEUP.md`](docs/WRITEUP.md) | **One-page technical write-up** covering Architecture, Human-in-the-Loop, Failure Modes, and What's Next. |
 | [`docs/GRAPH.md`](docs/GRAPH.md) | Visual architecture reference: `StateGraph`, System Topology, HITL Sequence, and `[CODE]` vs. `[LLM]` Pipeline. |
 | [`docs/GRAPH_GENERATED.md`](docs/GRAPH_GENERATED.md) | Raw `StateGraph` Mermaid topology exported directly via `scripts/generate_graph_diagram.py`. |
