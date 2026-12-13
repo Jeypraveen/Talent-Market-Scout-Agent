@@ -193,3 +193,67 @@ def test_insight_support_computes_true_counts_and_real_evidence():
     assert all(int(p["id"][1:]) < 8 for p in sup["compensation"]["evidence"])
     assert len(sup["employers"]["evidence"]) == 4  # TopCo only has 4 postings
     assert all(p["company"] == "TopCo" for p in sup["employers"]["evidence"])
+
+
+def test_case_insensitive_skill_merging_and_two_employer_filter():
+    """H3 + M5: 'reporting' and 'Reporting' must collapse into one count, and
+    when >=10 postings span 2+ employers, a single-employer vendor product is
+    excluded from lead market skills."""
+    postings = [
+        {"id": f"p{i}", "company": "Elastic" if i < 5 else f"Employer {i}",
+         "created": "2026-01-10T00:00:00+00:00", "salary_min": None, "salary_max": None,
+         "salary_period": "annual", "salary_is_predicted": False}
+        for i in range(15)
+    ]
+    skills = {}
+    for i in range(15):
+        row = ["reporting"] if i % 2 == 0 else ["Reporting"]
+        if i < 5:
+            row.append("VendorOnlyProduct")
+        if i < 6:
+            row.extend(["oci", "Oracle Cloud Infrastructure"])
+        skills[f"p{i}"] = row
+
+    facts = a.build_facts(postings, skills, open_jobs_count=100)
+    top_dict = dict(facts["top_skills"])
+    assert top_dict.get("Reporting") == 15
+    assert "reporting" not in top_dict
+    assert top_dict.get("Oracle Cloud Infrastructure") == 6
+    assert "VendorOnlyProduct" not in top_dict
+
+
+def test_thin_or_zero_postings_outlook_is_hard_to_fill_and_reason_is_deterministic():
+    """H2 + H4: fewer than 10 postings must never be rated 'Favourable', and
+    outlook_reason must explain the exact signals that fired."""
+    assert a.hiring_outlook_value(0, 0.0, 0.0, 999.0) == "Hard to fill"
+    assert a.hiring_outlook_value(9, 0.1, 0.9, 20.0) == "Hard to fill"
+
+    postings = [
+        {"id": f"p{i}", "company": f"Co {i}", "created": "2026-12-01T00:00:00+00:00",
+         "salary_min": 150000 if i < 10 else None, "salary_max": 170000 if i < 10 else None,
+         "salary_period": "annual", "salary_is_predicted": False}
+        for i in range(60)
+    ]
+    facts = a.build_facts(postings, {f"p{i}": ["Python", "SQL"] for i in range(60)}, open_jobs_count=400)
+    fmt = a.format_facts(facts, "USD")
+    reason = a.outlook_reason(facts, fmt)
+    assert "60 relevant postings" in reason
+    assert "disclosing pay" in reason
+    assert "demand-side proxy" in reason
+    assert fmt["salary_band"] == "USD 160,000 - USD 160,000 per year"
+
+
+def test_number_guard_allows_digits_inside_known_skill_and_employer_names():
+    """M2: version digits inside extracted skills ('Java 17') or employer names
+    ('System76') must not trigger false unauthorised-number rejections."""
+    postings = [
+        {"id": "1", "company": "System76", "created": "2026-12-01T00:00:00+00:00",
+         "salary_min": 100000, "salary_max": 120000, "salary_period": "annual",
+         "salary_is_predicted": False},
+        {"id": "2", "company": "Acme", "created": "2026-12-01T00:00:00+00:00",
+         "salary_min": 100000, "salary_max": 120000, "salary_period": "annual",
+         "salary_is_predicted": False},
+    ]
+    facts = a.build_facts(postings, {"1": ["Java 17"], "2": ["Java 17"]}, open_jobs_count=25)
+    assert not a.text_has_unauthorised_numbers("System76 leads hiring for Java 17 across 2 postings.", facts)
+    assert a.text_has_unauthorised_numbers("System76 leads hiring for Java 17 across 999 postings.", facts)

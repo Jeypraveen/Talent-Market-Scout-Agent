@@ -3,7 +3,7 @@
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-1E3A5F)
 ![LangGraph 0.6](https://img.shields.io/badge/LangGraph-0.6.11-1D4ED8)
 ![LangChain 0.3](https://img.shields.io/badge/LangChain-0.3.30-0F766E)
-![Offline Tests](https://img.shields.io/badge/Offline_Tests-66_Passing-15803D)
+![Offline Tests](https://img.shields.io/badge/Offline_Tests-79_Passing-15803D)
 ![License: MIT](https://img.shields.io/badge/License-MIT-475569)
 
 A human-in-the-loop LangGraph and LangChain agent that transforms a hiring request into an evidence-backed talent market brief (open job volume, verified non-predicted compensation benchmarks, most-requested skills, and hiring difficulty) computed deterministically from live Adzuna job postings.
@@ -36,8 +36,8 @@ A human-in-the-loop LangGraph and LangChain agent that transforms a hiring reque
 - **Idempotent Human-in-the-Loop Pause (`interrupt()` + `Command(resume=...)`):** Separates LLM question generation (`check_clarity`) from thread suspension (`clarify`) so resuming on a `MemorySaver` `thread_id` never re-fires an LLM call. `validate_answers` updates `state["request"]` with clarified role and location values and caps re-asking at two rounds (`MAX_CLARIFY_ROUNDS = 2`).
 - **Optional Search-Plan Approval Pause (`APPROVE_PLAN=true`):** Enables a second zero-side-effect `interrupt()` checkpoint (`review_plan`) allowing operators to approve or override title variants and location filters before querying Adzuna.
 - **Model-Driven Tool Calling (`@tool` + `bind_tools`):** Exposes `adzuna_search` with `response_format="content_and_artifact"` so the bound LLM selects query variants and pages while full posting dicts travel out-of-band in `ToolMessage.artifact` rather than inflating prompt context.
-- **Parallel Batching via LangGraph `Send`:** Automatically partitions posting sets (including >200 postings) into parallel `Send("analyse_batch", ...)` workers before recombining in `merge_analysis` for exact global percentiles.
-- **100% Code-Computed Statistics & Number-Validation Guard (`src/analysis.py`):** Two-pass deduplication, exclusion of Adzuna ML-predicted pay (`salary_is_predicted`), annualisation, `1.5x IQR` outlier filtering, quartiles, skill alias merging (`Postgres` / `PostgreSQL`), confidence tags, and up to 5 real posting URLs per insight execute in Python. Post-hoc validation (`text_has_unauthorised_numbers`) rejects any LLM wording containing unverified numbers across a `primary → retry → FALLBACK_MODEL → deterministic template` chain.
+- **Parallel Batching (`ThreadPoolExecutor` + LangGraph `Send`):** Runs multi-batch relevance/skill extraction concurrently (`max_workers=4`) and dispatches >200-posting datasets across parallel `Send("analyse_batch", ...)` workers before recombining in `merge_analysis` for exact global percentiles.
+- **100% Code-Computed Statistics & Number-Validation Guard (`src/analysis.py`):** Two-pass cross-round deduplication, exclusion of Adzuna ML-predicted pay (`salary_is_predicted`), `1.5x IQR` outlier filtering, quartiles, case-insensitive skill alias merging requiring 2+ distinct employers (`reporting` / `Reporting`, `OCI` / `Oracle Cloud Infrastructure`), deterministic outlook causation (`outlook_reason`), confidence tags, and up to 5 real posting URLs per insight execute in Python. Post-hoc validation (`text_has_unauthorised_numbers`) rejects any LLM wording containing unverified numbers across a `primary → retry → Groq/FALLBACK_MODEL → deterministic template` chain.
 - **Cross-Run Preference Memory (`BaseStore`):** Bookend `recall_preferences` and `remember_preferences` nodes persist preferred reporting currency across independent threads via LangGraph's `Store` interface (`.store.json`).
 
 ---
@@ -155,7 +155,7 @@ See [`docs/GRAPH.md`](docs/GRAPH.md) for all four architecture diagrams (includi
 
 ### Typed `AgentState` Schema
 
-Every field in `AgentState` (`src/state.py`) has a single writer stage and an explicit reducer policy:
+Each field in `AgentState` (`src/state.py`) declares an explicit reducer policy across its designated pipeline nodes:
 
 | State Field | Type & Reducer | Written By | Purpose |
 |---|---|---|---|
@@ -184,8 +184,9 @@ Every field in `AgentState` (`src/state.py`) has a single writer stage and an ex
 |---|---|---|
 | `ClarifyingQuestions` | `check_clarity` | Determines `is_clear` and drafts 1–3 targeted questions when role or location is ambiguous. |
 | `AnswerAssessment` | `validate_answers` | Evaluates whether answers resolve ambiguity and extracts `resolved_role` / `resolved_location`. |
-| `PostingExtractionBatch` | `fetch_postings` | Classifies per-posting `is_relevant` and extracts raw skill mentions in bounded 50-posting chunks. |
-| `BriefWording` | `write_brief` | Drafts executive prose strictly from pre-formatted strings (`format_facts`); never supplies counts, confidence tags, or evidence URLs. |
+| `PostingExtractionBatch` | `fetch_postings` | Classifies per-posting `is_relevant` (honouring seniority & remote filters) and extracts canonical skill mentions in bounded 50-posting chunks. |
+| `RoleSynonyms` | `broaden_search` | Generates 2-3 alternative job-board title synonyms on retry 1 when an unseen role yields fewer than 30 relevant postings. |
+| `BriefWording` | `write_brief` | Drafts executive prose strictly from pre-formatted strings (`format_facts`); never supplies counts, outlook reasons, confidence tags, or evidence URLs. |
 
 #### Confidence Tag Thresholds (`src/analysis.py`)
 
@@ -199,13 +200,13 @@ Each insight key (`demand_volume`, `compensation`, `skills`, `employers`) receiv
 
 #### Hiring Outlook Scoring Proxy (`src/analysis.py`)
 
-Because job-board APIs expose demand rather than candidate supply, `hiring_outlook_value` sums four transparent demand indicators (`n_postings >= 50`, `top_employer_share >= 0.30`, `pay_disclosure_rate < 0.30`, `median_days_old <= 7`):
+Because job-board APIs expose demand rather than candidate supply, `hiring_outlook_value` returns `Hard to fill` directly when `n_postings < 10` (thin/scarce market) and otherwise sums four transparent demand indicators (`n_postings >= 50`, `top_employer_share >= 0.30`, `pay_disclosure_rate < 0.30`, `median_days_old <= 7`), while `outlook_reason` generates the causal explanation deterministically in code:
 
 | Score | Outlook Tier | Interpretation |
 |---|---|---|
 | `0 – 1` | **`Favourable`** | Moderate posting competition and healthy pay transparency; standard market pay is competitive. |
 | `2` | **`Competitive`** | Active multi-employer demand or rapid refresh velocity; competitive pay band and clear JD positioning matter. |
-| `3 – 4` | **`Hard to fill`** | Heavy volume, concentrated hiring, low pay transparency, or rapid re-posting churn; expect longer time-to-hire. |
+| `3 – 4` (or `n < 10`) | **`Hard to fill`** | Thin/scarce posting volume, concentrated hiring, low pay transparency, or rapid re-posting churn; expect longer time-to-hire. |
 
 ---
 
@@ -213,12 +214,12 @@ Because job-board APIs expose demand rather than candidate supply, `hiring_outlo
 
 | Edge Case | Handling Mechanism | Test Coverage |
 |---|---|---|
-| **>200 postings** | Batched extraction (`ANALYSIS_BATCH_SIZE=50`) + parallel `Send("analyse_batch", ...)` fan-out and exact global merge in `merge_analysis`. | `tests/test_graph_phase2.py` |
-| **Niche roles / zero postings** | Broadens up to 2 times (`synonyms` → `wider location & 120d+ window`), then emits a low-confidence brief with explicit `run_notes` rather than failing. | `tests/test_graph_phase1.py`, `tests/test_graph_phase2.py` |
+| **>200 postings** | Concurrent batched extraction (`ANALYSIS_BATCH_SIZE=50`, `ThreadPoolExecutor`) + parallel `Send("analyse_batch", ...)` fan-out and exact global merge in `merge_analysis`. | `tests/test_graph_phase2.py` |
+| **Niche roles / zero postings** | Broadens up to 2 times (`RoleSynonyms + drop seniority` → `wider region & 120d window`), rates `<10` postings `Hard to fill` (directional), and logs thin-sample caveats in `run_notes`. | `tests/test_graph_phase1.py`, `tests/test_graph_phase2.py` |
 | **Vague request or vague answer** | Pauses via `interrupt()`, re-asks at most once (`MAX_CLARIFY_ROUNDS = 2`), then proceeds with a stated assumption in `run_notes.assumptions`. | `tests/test_graph_phase1.py` |
-| **Messy / predicted / missing pay** | Excludes `salary_is_predicted=True`, annualises hourly (`×2080`), daily (`×260`), and monthly (`×12`) pay, drops values outside `[1k, 10M]` and `1.5x IQR`, and handles `0` salaried postings cleanly. | `tests/test_analysis.py` |
-| **LLM hallucinated numbers / outage** | `text_has_unauthorised_numbers` rejects any number `> 9` outside 1% of `facts`; retries primary model → `FALLBACK_MODEL` → deterministic Python template. | `tests/test_analysis.py`, `tests/test_graph_phase2.py` |
-| **Jobs API 429 / 5xx / 401 / bad location** | Exponential backoff (`1s, 2s, 4s`) on `429`/`5xx`, immediate fail-fast on `400`/`401`/`403` to protect quota, whole-word 19-country mapping, and friendly Streamlit recovery cards. | `tests/test_config_and_tools.py`, `tests/test_app_ui.py` |
+| **Messy / predicted / missing pay** | Excludes `salary_is_predicted=True`, supports period normalisation (`×2080`/`×260`/`×12`) in `analysis._annualise` (Adzuna search returns annualised figures), drops values outside `[1k, 100M]` and `1.5x IQR`, and handles `0` salaried postings cleanly. | `tests/test_analysis.py` |
+| **LLM hallucinated numbers / outage** | `text_has_unauthorised_numbers` strips entity names (`Java 17`) and rejects any number `> 9` outside 1% of `facts`; fails over across `primary → retry → Groq/FALLBACK_MODEL → deterministic Python template`. | `tests/test_analysis.py`, `tests/test_graph_phase2.py` |
+| **Jobs API 429 / 5xx / 401 / outage** | Exponential backoff (`Retry-After` / `1s, 2s`) on `429`/`5xx`, immediate fail-fast on `400`/`401`/`403`, full credential redaction (`redact_secrets`), error raise on total API outage, and friendly CLI/Streamlit recovery. | `tests/test_config_and_tools.py`, `tests/test_app_ui.py` |
 
 ---
 
@@ -281,6 +282,7 @@ Every environment variable read by `src/config.py` and `src/tools.py` is documen
 | `RELEVANT_POSTINGS_THRESHOLD` | No | `30` | Minimum deduplicated, relevant postings required to skip `broaden_search`. |
 | `ANALYSIS_BATCH_SIZE` | No | `50` | Postings per extraction chunk and parallel `Send` slice. |
 | `ADZUNA_CACHE` | No | `1` | `1` caches raw Adzuna responses in `.cache/adzuna/`; `0` forces live HTTP calls. |
+| `ADZUNA_CACHE_TTL_HOURS` | No | `72` | Hours before cached Adzuna responses expire on disk. |
 | `STORE_FILE` | No | `.store.json` | Local JSON file persisting cross-run `Store` preferences (such as currency). |
 
 ### Switching Providers (Zero Code Changes)
@@ -332,7 +334,7 @@ Opens at `http://localhost:8501`. Includes two zero-API sample preview buttons b
 
 ## Live Verified Sample Runs
 
-Both directories under [`samples/`](samples/) contain unedited live outputs from Gemini (`gemini-flash-latest`) and the Adzuna Jobs API, audited across 33 checks each by `scripts/verify_brief.py`:
+Both directories under [`samples/`](samples/) contain unedited live outputs from Gemini (`gemini-flash-latest`, with Groq failover) and the Adzuna Jobs API, audited across 42 checks each by `scripts/verify_brief.py`:
 
 | Metric / Execution Detail | [`samples/clear_run/`](samples/clear_run/brief.md) | [`samples/ambiguous_run/`](samples/ambiguous_run/brief.md) |
 |---|---|---|
@@ -342,8 +344,8 @@ Both directories under [`samples/`](samples/) contain unedited live outputs from
 | **Adzuna Open Jobs / Analysed** | `292` open / `66` relevant analysed | `1,573` open / `87` relevant analysed |
 | **Non-Predicted Salaried Postings** | `8` disclosed (`12.1%`, `0` predicted) | `20` disclosed (`23.0%`, `67` predicted excluded) |
 | **Median Annual Salary** | `INR 1,100,000 per year` | `USD 162,350 per year` |
-| **Recommended Band (IQR)** | `INR 925,000 - 1,525,000 per year` | `USD 123,909 - 181,787 per year` |
-| **Top Skills Extracted** | `SQL`, `AI`, `reporting`, `data analytics` | `AI`, `Elasticsearch`, `cloud-native`, `C++`, `Java` |
+| **Recommended Band (IQR)** | `INR 925,000 - INR 1,525,000 per year` | `USD 123,909 - USD 181,787 per year` |
+| **Top Skills Extracted** | `Reporting`, `AI`, `Data Analytics`, `SQL`, `Analytics` | `AI`, `C++`, `cloud-native`, `Java`, `C` |
 | **Hiring Outlook** | `Competitive` | `Competitive` |
 
 ### Sample Output Views (`samples/clear_run`: Data Analyst, Bangalore)
@@ -370,18 +372,21 @@ Both directories under [`samples/`](samples/) contain unedited live outputs from
 # Talent Market Brief: Software Engineer - Austin, Texas
 
 ## Summary
-The market for Software Engineer roles in Austin, Texas shows strong hiring activity, with 1,573 open jobs and 42.5% posted in the last 7 days. Benchmark compensation reflects a median salary of USD 162,350 per year, spanning a salary band of USD 123,909 - 181,787 per year across 20 salaried postings. Hiring remains focused on specialized technical requirements, led by top employers like Elastic.
+The Austin, Texas market for Software Engineer roles demonstrates high hiring demand with 1,573 open jobs and 87 postings analysed. Compensation features a median salary of USD 162,350 per year, with 47.1% of tracked positions opened in the last 7 days. Technical demand is led by AI, cloud-native, and C++ expertise.
 
 ## Insights
-- **[High]** Across the market, there are 1,573 open jobs, with 87 postings analysed and 42.5% posted within the last 7 days. _(based on 87 postings)_
+- **[High]** Austin exhibits strong hiring activity with 1,573 open jobs and 87 postings analysed, showing rapid turnaround at a median posting age of 9 days. _(based on 87 postings)_
   - Evidence: [1](https://www.adzuna.com/details/6001439415), [2](https://www.adzuna.com/details/6001194900), [3](https://www.adzuna.com/land/ad/6000390924), [4](https://www.adzuna.com/details/5999600918), [5](https://www.adzuna.com/details/5999307225)
-- **[Medium]** Compensation transparency is at 23.0% across 20 salaried postings, yielding a median salary of USD 162,350 per year and a salary band of USD 123,909 - 181,787 per year. _(based on 20 postings)_
+- **[Medium]** Across 20 salaried postings with a 23.0% pay disclosure rate, the median salary is USD 162,350 per year within a salary band of USD 123,909 - USD 181,787 per year. _(based on 20 postings)_
   - Evidence: [1](https://www.adzuna.com/land/ad/5996272974), [2](https://www.adzuna.com/land/ad/5996272946), [3](https://www.adzuna.com/land/ad/5994422570), [4](https://www.adzuna.com/details/5989355920), [5](https://www.adzuna.com/details/5989004465)
 
 ## Recommendations
 - **Job title:** Software Engineer
-- **Salary band:** USD 123,909 - 181,787 per year
-- **Top skills to lead the JD with:** AI, Elasticsearch, cloud-native, C++, Java
+- **Salary band:** USD 123,909 - USD 181,787 per year
+- **Top skills to lead the JD with:** AI, C++, cloud-native, Java, C
+
+## Hiring Outlook
+**Competitive** - Rated Competitive based on 87 relevant postings and only 23.0% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data.
 ```
 
 ---
@@ -394,7 +399,7 @@ The market for Software Engineer roles in Austin, Texas shows strong hiring acti
 pytest -q
 ```
 
-Executes **66 offline tests** (`66 passed, 3 skipped` in ~3.7s) using `ScriptedStructuredLLM` and mocked Adzuna tool artifacts.
+Executes **79 offline tests** (`79 passed, 3 skipped` in ~3.4s) using `ScriptedStructuredLLM` and mocked Adzuna tool artifacts.
 
 ### 2. Opt-In Live Smoke Suite (`pytest -m live`)
 
@@ -412,7 +417,7 @@ Live checks in `tests/test_live_smoke.py` are skipped unless `-m live` is passed
 python scripts/verify_brief.py samples/clear_run samples/ambiguous_run
 ```
 
-Recomputes every count, salary quartile, IQR outlier count, per-insight denominator, and evidence URL mapping directly from `postings.json` and `posting_skills.json`.
+Recomputes every count, salary quartile, IQR outlier count, outlook tier and causal reason, top-skill ranking, per-insight denominator, confidence tag, prose number check, and evidence URL mapping from `postings.json` and `posting_skills.json` via `src/analysis.py`.
 
 ---
 
@@ -420,7 +425,7 @@ Recomputes every count, salary quartile, IQR outlier count, per-insight denomina
 
 - **Adzuna predicted salaries:** Adzuna flags ML-imputed pay estimates with `salary_is_predicted="1"`. These are excluded from compensation medians, quartiles, and disclosure rates and reported separately as `n_salary_predicted`.
 - **Description snippet length:** Adzuna search endpoints return truncated description snippets rather than full job descriptions, so extracted skills reflect requirements surfaced in titles and lead summaries.
-- **Native market currency:** Compensation figures remain in the native currency of the queried Adzuna country (`COUNTRY_CURRENCY`) without exchange-rate conversion; cross-currency requests record an explicit note in `run_notes.assumptions`.
+- **Static cross-currency FX conversion:** Adzuna reports salaries in each country's native currency (`COUNTRY_CURRENCY`). When a different currency is requested (or recalled from `Store`), compensation benchmarks convert via deterministic static USD-pivot reference rates (`USD_EXCHANGE_RATES`) and log the applied rate in `run_notes.assumptions`.
 - **Demand-side hiring outlook:** Public job-board APIs provide no applicant-supply telemetry, so `Favourable` / `Competitive` / `Hard to fill` is computed as an explicit demand-side proxy.
 - **Country coverage:** `map_location_to_country` supports 19 Adzuna country markets via whole-word matching; unsupported locations return a clean zero-posting brief rather than guessing a country code.
 - **Single-turn parallel tool selection:** `_tool_calling_fetch` requests parallel `adzuna_search` calls in one model turn per fetch round to avoid `thought_signature` multi-turn round-trip issues in `langchain-google-genai` on newer Gemini models, using `broaden_search` for multi-round query expansion.
@@ -457,7 +462,7 @@ Recomputes every count, salary quartile, IQR outlier count, per-insight denomina
 │   ├── graph.py                    # StateGraph wiring, MemorySaver, and BaseStore
 │   ├── render.py                   # Markdown brief renderer
 │   └── skill_aliases.json          # Canonical skill alias map
-└── tests/                          # 66 offline tests + 3 opt-in @pytest.mark.live tests
+└── tests/                          # 79 offline tests + 3 opt-in @pytest.mark.live tests
 ```
 
 ---

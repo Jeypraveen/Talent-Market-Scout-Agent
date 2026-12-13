@@ -109,12 +109,20 @@ def main():
     try:
         result = app.invoke(initial_state, config=cfg)
         while "__interrupt__" in result:
-            questions = result["__interrupt__"][0].value["questions"]
+            interrupt_val = result["__interrupt__"][0].value
+            if "search_plan" in interrupt_val:
+                result = app.invoke(Command(resume=True), config=cfg)
+                continue
+            questions = interrupt_val["questions"]
             answers = ask_user(questions, scripted)
             questions_log.append({"questions": questions, "answers": answers})
             result = app.invoke(Command(resume=answers), config=cfg)
     except MissingAPIKeyError as exc:
         print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    except Exception as exc:
+        from src.tools import redact_secrets
+        print(f"Run failed ({type(exc).__name__}): {redact_secrets(str(exc))}", file=sys.stderr)
         sys.exit(1)
 
     brief = result["brief"]

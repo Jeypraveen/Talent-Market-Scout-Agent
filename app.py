@@ -10,6 +10,7 @@ import json
 import uuid
 from pathlib import Path
 
+import altair as alt
 import requests
 import streamlit as st
 from dotenv import load_dotenv
@@ -244,6 +245,9 @@ def _badge_html(label: str, variant: str) -> str:
 
 
 def _resolve_currency(result: dict) -> str:
+    merged_ccy = (result.get("merged_analysis") or {}).get("currency")
+    if merged_ccy:
+        return merged_ccy
     plan_cc = (result.get("search_plan") or {}).get("country_code")
     loc = (result.get("request") or {}).get("location", "")
     cc = plan_cc or map_location_to_country(loc) or ""
@@ -327,12 +331,11 @@ def render_hiring_request_form():
 
 
 def render_clarifying_questions():
-    st.markdown('<div class="tms-eyebrow">Step 2 · Human-in-the-Loop Clarification</div>', unsafe_allow_html=True)
-    st.title("Clarifying questions")
-    st.caption("A few details are needed to narrow the search before querying live job postings.")
-
     interrupt_val = st.session_state.result["__interrupt__"][0].value
     if "search_plan" in interrupt_val:
+        st.markdown('<div class="tms-eyebrow">Step 2 · Human-in-the-Loop Plan Review</div>', unsafe_allow_html=True)
+        st.title("Review search plan")
+        st.caption("Confirm or adjust the search variants and location before querying Adzuna.")
         plan = interrupt_val["search_plan"]
         with st.form("review_plan_form"):
             variants_str = st.text_input(
@@ -343,10 +346,16 @@ def render_clarifying_questions():
             approved = st.form_submit_button("Approve search plan", type="primary")
         if approved:
             variants = [v.strip() for v in variants_str.split(",") if v.strip()]
-            edits = {"title_variants": variants, "location_query": loc_str.strip()}
-            run_graph(Command(resume=edits if variants else True))
+            edits: dict[str, object] = {"location_query": loc_str.strip()}
+            if variants:
+                edits["title_variants"] = variants
+            run_graph(Command(resume=edits))
             st.rerun()
         return
+
+    st.markdown('<div class="tms-eyebrow">Step 2 · Human-in-the-Loop Clarification</div>', unsafe_allow_html=True)
+    st.title("Clarifying questions")
+    st.caption("A few details are needed to narrow the search before querying live job postings.")
 
     questions = interrupt_val["questions"]
     with st.form("clarify_form"):
@@ -387,7 +396,9 @@ def render_brief():
     n_salaried = merged.get("n_salaried_non_predicted", 0)
     median_sal = merged.get("median_salary", 0.0)
     median_display = format_money(median_sal, currency) if n_salaried > 0 else "Not disclosed"
-    median_sub = f"Annual · {n_salaried} disclosed" if n_salaried > 0 else "No non-predicted pay"
+    native_ccy = merged.get("native_currency")
+    fx_tag = f" (from {native_ccy})" if (native_ccy and native_ccy != currency) else ""
+    median_sub = f"Annual{fx_tag} · {n_salaried} disclosed" if n_salaried > 0 else "No non-predicted pay"
     outlook_val = brief["hiring_outlook"]["value"]
 
     cards = [
@@ -487,11 +498,23 @@ def render_brief():
             else:
                 st.caption("No recurring skills extracted from this posting sample.")
 
-    # Simple bar chart of top skills
+    # Simple bar chart of top skills (explicitly sorted descending by Postings count)
     if top_skills:
         st.subheader("Top skills demand")
-        chart_rows = [{"Skill": name, "Postings": count} for name, count in top_skills]
-        st.bar_chart(chart_rows, x="Skill", y="Postings", color="#1E3A5F")
+        sorted_skills = sorted(top_skills, key=lambda x: (-x[1], x[0].lower()))
+        skill_order = [name for name, _ in sorted_skills]
+        chart_rows = [{"Skill": name, "Postings": count} for name, count in sorted_skills]
+        chart = (
+            alt.Chart(alt.Data(values=chart_rows))
+            .mark_bar(color="#3B82F6", cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+            .encode(
+                x=alt.X("Skill:N", sort=skill_order, title="Skill", axis=alt.Axis(labelAngle=-35)),
+                y=alt.Y("Postings:Q", title="Postings", axis=alt.Axis(tickMinStep=1)),
+                tooltip=["Skill:N", "Postings:Q"],
+            )
+            .properties(height=300)
+        )
+        st.altair_chart(chart, use_container_width=True)
 
     # Collapsible run notes
     with st.expander("Run notes and methodology"):

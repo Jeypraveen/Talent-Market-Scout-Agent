@@ -1,4 +1,5 @@
 langgraph==0.6.11
+langgraph-checkpoint==3.0.1
 langchain==0.3.30
 langchain-core==0.3.86
 langchain-google-genai==2.1.12

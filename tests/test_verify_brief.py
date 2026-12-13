@@ -5,17 +5,14 @@ the verifier actually checks, not just that it runs.
 from __future__ import annotations
 
 import json
-import sys
 import uuid
 from pathlib import Path
 
 from src import config as config_module
 from src.graph import build_graph
 from src.schemas import BriefWording, ClarifyingQuestions, InsightWording, PostingExtractionBatch
+from scripts import verify_brief
 from tests.conftest import ScriptedStructuredLLM, make_extraction, make_posting, queue_simple_fetch
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import verify_brief  # noqa: E402
 
 
 def _generate_run(monkeypatch, out_dir: Path):
@@ -38,10 +35,10 @@ def _generate_run(monkeypatch, out_dir: Path):
     )
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "brief.json").write_text(json.dumps(result["brief"], indent=2))
-    (out_dir / "postings.json").write_text(json.dumps(result["postings"], indent=2))
-    (out_dir / "posting_skills.json").write_text(json.dumps(result["posting_skills"], indent=2))
-    (out_dir / "facts.json").write_text(json.dumps(result["merged_analysis"], indent=2))
+    (out_dir / "brief.json").write_text(json.dumps(result["brief"], indent=2), encoding="utf-8")
+    (out_dir / "postings.json").write_text(json.dumps(result["postings"], indent=2), encoding="utf-8")
+    (out_dir / "posting_skills.json").write_text(json.dumps(result["posting_skills"], indent=2), encoding="utf-8")
+    (out_dir / "facts.json").write_text(json.dumps(result["merged_analysis"], indent=2), encoding="utf-8")
 
 
 def test_verify_brief_passes_on_genuine_run(monkeypatch, tmp_path):
@@ -55,9 +52,9 @@ def test_verify_brief_fails_on_corrupted_facts(monkeypatch, tmp_path):
     _generate_run(monkeypatch, out_dir)
 
     facts_path = out_dir / "facts.json"
-    facts = json.loads(facts_path.read_text())
+    facts = json.loads(facts_path.read_text(encoding="utf-8"))
     facts["median_salary"] = 99999999  # corrupt a number that should be checked
-    facts_path.write_text(json.dumps(facts, indent=2))
+    facts_path.write_text(json.dumps(facts, indent=2), encoding="utf-8")
 
     assert verify_brief.verify(str(out_dir)) is False
 
@@ -69,11 +66,24 @@ def test_verify_brief_fails_on_empty_or_fake_evidence(monkeypatch, tmp_path):
     _generate_run(monkeypatch, out_dir)
 
     brief_path = out_dir / "brief.json"
-    brief = json.loads(brief_path.read_text())
+    brief = json.loads(brief_path.read_text(encoding="utf-8"))
     brief["insights"][0]["evidence_ids"] = ["nonexistent_id"]
     brief["insights"][0]["evidence_urls"] = ["https://bad.example/1"]
-    brief_path.write_text(json.dumps(brief, indent=2))
+    brief_path.write_text(json.dumps(brief, indent=2), encoding="utf-8")
 
+    assert verify_brief.verify(str(out_dir)) is False
+
+
+def test_verify_brief_fails_on_corrupted_brief_prose_or_outlook(monkeypatch, tmp_path):
+    """M1: verify_brief must inspect brief.json itself (prose numbers, outlook,
+    confidence, salary_band, top_skills), not only facts.json."""
+    out_dir = tmp_path / "run"
+    _generate_run(monkeypatch, out_dir)
+
+    brief_path = out_dir / "brief.json"
+    brief = json.loads(brief_path.read_text(encoding="utf-8"))
+    brief["summary"] = "The market contains 888,888 fabricated openings."
+    brief_path.write_text(json.dumps(brief, indent=2), encoding="utf-8")
     assert verify_brief.verify(str(out_dir)) is False
 
 

@@ -1,9 +1,9 @@
 {
-  "summary": "The Bangalore market for Data Analyst talent shows active recruitment with 292 open jobs and 66 postings analysed. Recent momentum is solid, with 28.8% of roles posted in the last 7 days and a median posting age of 17.5 days. Compensation benchmarks reflect a median salary of INR 1,100,000 per year.",
+  "summary": "The Bangalore market for Data Analyst roles is Competitive, featuring 292 open jobs across 66 postings analysed. Recent recruitment activity is healthy, with 28.8% of roles posted in the last 7 days and a median posting age of 17.5 days. Compensation benchmarks indicate a median salary of INR 1,100,000 per year, supported by demand for core competencies like Reporting and SQL.",
   "insights": [
     {
       "key": "demand_volume",
-      "text": "There are 292 open jobs across the market, with 66 postings analysed and 28.8% posted in the last 7 days.",
+      "text": "The market shows 292 open jobs across 66 postings analysed, with 28.8% posted in the last 7 days and a median posting age of 17.5 days.",
       "confidence": "High",
       "n_postings": 66,
       "evidence_ids": [
@@ -23,7 +23,7 @@
     },
     {
       "key": "compensation",
-      "text": "The median salary stands at INR 1,100,000 per year within a typical salary band of INR 925,000 - 1,525,000 per year, based on 8 salaried postings representing 12.1% pay disclosure.",
+      "text": "With pay disclosure at 12.1% across 8 salaried postings, the median salary stands at INR 1,100,000 per year within a salary band of INR 925,000 - INR 1,525,000 per year.",
       "confidence": "Low",
       "n_postings": 8,
       "evidence_ids": [
@@ -43,27 +43,27 @@
     },
     {
       "key": "skills",
-      "text": "Top in-demand capabilities are led by SQL (6 postings), AI (6 postings), and reporting (5 postings).",
+      "text": "Reporting leads skill requirements appearing in 9 postings, followed by SQL, Data Analytics, and AI in 6 postings each, alongside automation in 3 postings.",
       "confidence": "Medium",
-      "n_postings": 16,
+      "n_postings": 19,
       "evidence_ids": [
-        "6000805227",
         "5996767200",
         "5996255177",
-        "5993596793",
+        "5993356835",
+        "5992075787",
         "5988869393"
       ],
       "evidence_urls": [
-        "https://www.adzuna.in/details/6000805227",
         "https://www.adzuna.in/details/5996767200",
         "https://www.adzuna.in/details/5996255177",
-        "https://www.adzuna.in/details/5993596793",
+        "https://www.adzuna.in/details/5993356835",
+        "https://www.adzuna.in/details/5992075787",
         "https://www.adzuna.in/details/5988869393"
       ]
     },
     {
       "key": "employers",
-      "text": "Eurofins GSC IT DC leads hiring activity with 3 postings, accounting for a 4.5% share of the analyzed roles.",
+      "text": "Hiring remains distributed, with top employer Eurofins GSC IT DC accounting for 3 postings and a 4.5% share.",
       "confidence": "High",
       "n_postings": 66,
       "evidence_ids": [
@@ -80,28 +80,30 @@
   ],
   "recommendations": {
     "job_title": "Data Analyst",
-    "salary_band": "INR 925,000 - 1,525,000 per year",
+    "salary_band": "INR 925,000 - INR 1,525,000 per year",
     "top_skills": [
-      "SQL",
+      "Reporting",
       "AI",
-      "reporting",
-      "data analytics",
-      "Reporting"
+      "Data Analytics",
+      "SQL",
+      "Analytics"
     ]
   },
   "hiring_outlook": {
     "value": "Competitive",
-    "reason": "The hiring outlook is Competitive driven by steady active demand and ongoing hiring across tech employers."
+    "reason": "Rated Competitive based on 66 relevant postings and only 12.1% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data."
   },
   "run_notes": {
     "questions_asked": [],
     "answers_given": [],
     "postings_analysed": 66,
     "open_jobs_count": 292,
-    "assumptions": [],
+    "assumptions": [
+      "Search window covered postings up to 60 days old in Adzuna (IN)."
+    ],
     "retries_used": 0,
     "clarify_rounds_used": 0,
-    "llm_calls": 1,
+    "llm_calls": 4,
     "llm_tokens": 0,
     "broadened": false
   },

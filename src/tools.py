@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from typing import Optional
 
@@ -33,6 +34,21 @@ def _cache_path(cache_key: str) -> str:
     return os.path.join(CACHE_DIR, f"{digest}.json")
 
 
+def redact_secrets(text: str) -> str:
+    """Strip Adzuna credentials from any error text before it can reach run
+    notes, the brief, or the UI."""
+    return re.sub(r"(app_id|app_key)=[^&\s'\")]+", r"\1=***", text)
+
+
+def _cache_is_fresh(path: str) -> bool:
+    """Cached Adzuna responses expire after ADZUNA_CACHE_TTL_HOURS (default 72)
+    so a repeat demo never shows stale data as if it were live."""
+    if not os.path.exists(path):
+        return False
+    ttl_hours = float(os.environ.get("ADZUNA_CACHE_TTL_HOURS", "72"))
+    return (time.time() - os.path.getmtime(path)) <= ttl_hours * 3600
+
+
 def _request_with_backoff(url: str, params: dict) -> dict:
     """Exponential backoff on 429/5xx; raises on anything else or after
     MAX_RETRIES exhausted so the caller (adzuna_search) can degrade gracefully
@@ -44,7 +60,10 @@ def _request_with_backoff(url: str, params: dict) -> dict:
             if resp.status_code == 200:
                 return resp.json()
             if resp.status_code == 429 or resp.status_code >= 500:
-                time.sleep(BACKOFF_BASE_SECONDS * (2 ** attempt))
+                if attempt < MAX_RETRIES - 1:
+                    retry_after = (resp.headers.get("Retry-After") if getattr(resp, "headers", None) else None)
+                    wait_s = float(retry_after) if (retry_after and str(retry_after).isdigit()) else BACKOFF_BASE_SECONDS * (2 ** attempt)
+                    time.sleep(min(wait_s, 15.0))
                 last_exc = RuntimeError(f"Adzuna returned {resp.status_code}")
                 continue
             # Any other status (e.g. 401/403 bad key, 400 bad query) will not
@@ -52,9 +71,12 @@ def _request_with_backoff(url: str, params: dict) -> dict:
             # would burn another call of the free Adzuna quota.
             raise RuntimeError(f"Adzuna returned {resp.status_code} (not retried; check ADZUNA_APP_ID/ADZUNA_APP_KEY)")
         except requests.RequestException as exc:
-            last_exc = exc
-            time.sleep(BACKOFF_BASE_SECONDS * (2 ** attempt))
-    raise RuntimeError(f"Adzuna request failed after {MAX_RETRIES} attempts: {last_exc}")
+            # Never keep str(exc): requests embeds the full URL, including
+            # ?app_id=...&app_key=..., which would leak into the brief and UI.
+            last_exc = type(exc).__name__
+            if attempt < MAX_RETRIES - 1:
+                time.sleep(BACKOFF_BASE_SECONDS * (2 ** attempt))
+    raise RuntimeError(f"Adzuna request failed after {MAX_RETRIES} attempts: {redact_secrets(str(last_exc))}")
 
 
 def _normalise_posting(raw: dict, country_code: str) -> dict:
@@ -108,7 +130,7 @@ def adzuna_search(
         sort_keys=True,
     )
     cache_file = _cache_path(cache_key)
-    if os.environ.get("ADZUNA_CACHE", "1") == "1" and os.path.exists(cache_file):
+    if os.environ.get("ADZUNA_CACHE", "1") == "1" and _cache_is_fresh(cache_file):
         with open(cache_file, encoding="utf-8") as f:
             data = json.load(f)
     else:

@@ -27,5 +27,22 @@
   "react.js": "React",
   "node": "Node.js",
   "nodejs": "Node.js",
-  "node.js": "Node.js"
+  "node.js": "Node.js",
+  "reporting": "Reporting",
+  "data analytics": "Data Analytics",
+  "data analysis": "Data Analysis",
+  "business intelligence": "Business Intelligence",
+  "bi": "Business Intelligence",
+  "oci": "Oracle Cloud Infrastructure",
+  "oracle cloud infrastructure": "Oracle Cloud Infrastructure",
+  "golang": "Go",
+  "rest api": "REST API",
+  "rest apis": "REST API",
+  "restful api": "REST API",
+  "restful apis": "REST API",
+  "ai": "AI",
+  "artificial intelligence": "AI",
+  "tableau": "Tableau",
+  "azure": "Azure",
+  "microsoft azure": "Azure"
 }

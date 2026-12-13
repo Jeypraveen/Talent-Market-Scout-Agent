@@ -13,13 +13,14 @@ The same rule applies to review_plan, the second (optional) pause.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
 from langgraph.store.base import BaseStore
 from langgraph.types import interrupt
 
-from src.config import map_location_to_country
-from src.schemas import AnswerAssessment, BriefWording, ClarifyingQuestions, PostingExtractionBatch
+from src.config import COUNTRY_CURRENCY, map_location_to_country
+from src.schemas import AnswerAssessment, BriefWording, ClarifyingQuestions, PostingExtractionBatch, RoleSynonyms
 from src.state import AgentState
 
 MAX_CLARIFY_ROUNDS = 2
@@ -38,25 +39,42 @@ def _is_quota_or_auth_error(exc: Exception) -> bool:
     )
 
 
-def _invoke_with_fallback(call_fn, llm: Any = None):
+def _invoke_with_fallback(call_fn, llm: Any = None, run_notes: Optional[dict] = None):
     """Execute `call_fn(model)` on primary `get_llm()`, retrying once on
     transient errors and automatically failing over to `get_llm(use_fallback=True)`
     (for example Groq when Gemini quota is exhausted)."""
     from src.config import MissingAPIKeyError, get_llm as _get_llm
 
-    primary = llm if llm is not None else _get_llm()
+    def _record_usage(out):
+        if run_notes is not None:
+            run_notes["llm_calls"] = run_notes.get("llm_calls", 0) + 1
+            meta = getattr(out, "usage_metadata", None)
+            if isinstance(meta, dict) and isinstance(meta.get("total_tokens"), int):
+                run_notes["llm_tokens"] = run_notes.get("llm_tokens", 0) + meta["total_tokens"]
+
+    primary: Any = None
     last_exc: Optional[Exception] = None
-    for _ in range(2):
+    if llm is not None:
+        primary = llm
+    else:
         try:
-            out = call_fn(primary)
-            if out is not None:
-                return out
-        except MissingAPIKeyError:
-            raise
-        except Exception as exc:
+            primary = _get_llm()
+        except MissingAPIKeyError as exc:
             last_exc = exc
-            if _is_quota_or_auth_error(exc):
-                break
+
+    if primary is not None:
+        for _ in range(2):
+            try:
+                out = call_fn(primary)
+                if out is not None:
+                    _record_usage(out)
+                    return out
+            except MissingAPIKeyError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                if _is_quota_or_auth_error(exc):
+                    break
 
     if llm is None:
         try:
@@ -66,6 +84,7 @@ def _invoke_with_fallback(call_fn, llm: Any = None):
         if fallback is not None:
             out = call_fn(fallback)
             if out is not None:
+                _record_usage(out)
                 return out
 
     if last_exc is not None:
@@ -145,16 +164,26 @@ def check_clarity(state: AgentState, llm: Any = None) -> dict:
     draft 1-3 clarifying questions. Writes clarifying_questions to state;
     the clarify node (next) does nothing but read it and pause."""
     request = state["request"]
+    run_notes = dict(state.get("run_notes", {}))
+    loc = request.get("location", "")
+    mapped_cc = map_location_to_country(loc)
+    country_hint = (
+        f" Note: location={loc!r} is NOT in our supported country map yet; mark "
+        "is_clear=False and ask which country it is in (answer as 'City, Country')."
+        if mapped_cc is None else ""
+    )
     prompt = (
         "A hiring request was given with role={role!r} and location={location!r}. "
         "Decide if this is specific enough to search a jobs API on (e.g. 'Engineer' "
-        "is too vague — could be software/civil/mechanical; 'Texas' is too vague — "
+        "is too vague - could be software/civil/mechanical; 'Texas' is too vague - "
         "city or whole state?). If unclear, write 1-3 short clarifying questions."
-    ).format(role=request.get("role", ""), location=request.get("location", ""))
+        "{hint}"
+    ).format(role=request.get("role", ""), location=loc, hint=country_hint)
     result: ClarifyingQuestions = _invoke_with_fallback(
-        lambda m: m.with_structured_output(ClarifyingQuestions).invoke(prompt), llm
+        lambda m: m.with_structured_output(ClarifyingQuestions).invoke(prompt), llm, run_notes
     )
-    return {"clarifying_questions": [] if result.is_clear else result.questions}
+    questions = [] if result.is_clear else list(result.questions)[:3]
+    return {"clarifying_questions": questions, "run_notes": run_notes}
 
 
 def route_after_clarity(state: AgentState) -> str:
@@ -181,36 +210,41 @@ def validate_answers(state: AgentState, llm: Any = None) -> dict:
     request = state["request"]
     answers = state.get("user_answers", [])
     rounds = state.get("clarify_rounds", 0) + 1
+    run_notes = dict(state.get("run_notes", {}))
+    prior_q = run_notes.get("questions_asked", [])
+    prior_a = run_notes.get("answers_given", [])
+    history_text = f" Earlier Q&A: {list(zip(prior_q, prior_a))}." if prior_q else ""
     prompt = (
-        f"Original request: role={request.get('role')!r}, location={request.get('location')!r}. "
-        f"Clarifying questions asked: {state.get('clarifying_questions')}. "
+        f"Original request: role={request.get('role')!r}, location={request.get('location')!r}.{history_text} "
+        f"Clarifying questions asked this round: {state.get('clarifying_questions')}. "
         f"User answered: {answers}. This is clarify round {rounds} of {MAX_CLARIFY_ROUNDS}. "
         "Decide if the answers are still too vague to search a jobs API on. "
         "Populate resolved_role and resolved_location with the updated, specific role "
         "and location incorporating the user's answers (empty string only if unchanged)."
     )
     result: AnswerAssessment = _invoke_with_fallback(
-        lambda m: m.with_structured_output(AnswerAssessment).invoke(prompt), llm
+        lambda m: m.with_structured_output(AnswerAssessment).invoke(prompt), llm, run_notes
     )
 
-    # Bug fix: the answers used to be logged but never applied, so the search
-    # still ran on the vague original (e.g. 'Engineer', 'Texas'). Apply them.
+    # Apply clarified role/location back into state['request'].
     new_request = dict(request)
     if result.resolved_role.strip():
         new_request["role"] = result.resolved_role.strip()
     if result.resolved_location.strip():
         new_request["location"] = result.resolved_location.strip()
 
-    run_notes = dict(state.get("run_notes", {}))
-    run_notes["questions_asked"] = run_notes.get("questions_asked", []) + state.get("clarifying_questions", [])
-    run_notes["answers_given"] = run_notes.get("answers_given", []) + answers
+    run_notes["questions_asked"] = prior_q + state.get("clarifying_questions", [])
+    run_notes["answers_given"] = prior_a + answers
     run_notes["clarify_rounds_used"] = rounds
 
     still_vague = result.is_vague and rounds < MAX_CLARIFY_ROUNDS
     if result.is_vague and rounds >= MAX_CLARIFY_ROUNDS:
         # Out of rounds: proceed anyway with a stated assumption, never loop forever.
-        if result.assumption_if_proceeding:
-            run_notes["assumptions"] = run_notes.get("assumptions", []) + [result.assumption_if_proceeding]
+        assumption = result.assumption_if_proceeding.strip() or (
+            f"Clarifying answers remained broad after {rounds} rounds; proceeded using "
+            f"role={new_request.get('role')!r} and location={new_request.get('location')!r}."
+        )
+        run_notes["assumptions"] = run_notes.get("assumptions", []) + [assumption]
         return {
             "request": new_request,
             "clarify_rounds": rounds,
@@ -218,10 +252,13 @@ def validate_answers(state: AgentState, llm: Any = None) -> dict:
             "run_notes": run_notes,
         }
     if still_vague:
+        follow_ups = list(result.follow_up_questions)[:3] or [
+            "Please specify the exact job title and city/country to search."
+        ]
         return {
             "request": new_request,
             "clarify_rounds": rounds,
-            "clarifying_questions": result.follow_up_questions,
+            "clarifying_questions": follow_ups,
             "run_notes": run_notes,
         }
     # Clear now.
@@ -296,52 +333,83 @@ def review_plan(state: AgentState) -> dict:
     return {"search_plan": plan, "plan_approved": True}
 
 
-def _extract_relevance_and_skills(postings: list[dict], role: str, llm: Any = None) -> dict[str, PostingExtractionBatch]:
-    """Batched LLM call: for each posting, is it actually relevant to `role`,
-    and what skills does its description mention. Batched at config.batch_size()
-    so a large fetch stays within the context window, with automatic sub-chunk
-    splitting (15 postings) if a free-tier fallback model has a tight TPM cap.
+def _extract_relevance_and_skills(
+    postings: list[dict],
+    role: str,
+    llm: Any = None,
+    seniority: Optional[str] = None,
+    remote: Optional[bool] = None,
+    run_notes: Optional[dict] = None,
+) -> dict[str, Any]:
+    """Batched LLM call: for each posting, is it actually relevant to `role`
+    (respecting requested seniority and work arrangement), and what concrete
+    skills does its description mention. Multi-batch fetches (>batch_size())
+    run concurrently via ThreadPoolExecutor(max_workers=4), with automatic
+    15-item sub-chunk splitting if a free-tier fallback hits a TPM limit.
     Returns {posting_id: PostingExtraction}."""
     from src.config import batch_size
 
+    if not postings:
+        return {}
+
+    arrangement = "any" if remote is None else ("remote" if remote else "on-site/hybrid")
+    sen_clause = f" Requested seniority: {seniority!r} (reject clearly mismatched levels such as internships when Senior is asked)." if seniority else ""
+    rem_clause = f" Work arrangement: {arrangement} (reject explicitly contradictory postings)." if remote is not None else ""
+
     def _build_prompt(items: list[dict]) -> str:
         return (
-            f"Target role: {role!r}. For each posting below, decide if it genuinely "
-            f"matches this role (is_relevant) and list the skills/technologies its "
-            f"description mentions (skills).\n\n"
+            f"Target role: {role!r}.{sen_clause}{rem_clause} "
+            "For each posting below, set is_relevant=true ONLY if the job genuinely "
+            "matches this function (reject unrelated domains or mismatched seniority). "
+            "In skills, extract concise, canonical technical or domain skills explicitly "
+            "named in the title or description (e.g. 'SQL', 'Python', 'Tableau', "
+            "'Financial Modelling'; omit vague soft phrases).\n\n"
             + "\n".join(f"- id={p['id']!r} title={p['title']!r} description={p.get('description', '')!r}" for p in items)
         )
 
-    out: dict[str, Any] = {}
-    for chunk in _chunk(postings, batch_size()):
-        if not chunk:
-            continue
+    def _run_chunk(chunk: list[dict]) -> tuple[list[Any], int, int]:
+        local_notes: dict[str, int] = {"llm_calls": 0, "llm_tokens": 0}
         try:
             prompt = _build_prompt(chunk)
             result: PostingExtractionBatch = _invoke_with_fallback(
-                lambda m, p=prompt: m.with_structured_output(PostingExtractionBatch).invoke(p), llm
+                lambda m, p=prompt: m.with_structured_output(PostingExtractionBatch).invoke(p), llm, local_notes
             )
-            for item in result.extractions:
-                out[item.posting_id] = item
+            return list(result.extractions), local_notes["llm_calls"], local_notes["llm_tokens"]
         except Exception as exc:
             # Free-tier fallback models (e.g. Groq 8k TPM) can reject a 50-item
             # batch on token size; retry in smaller 15-item slices before raising.
             if len(chunk) <= 15 or not any(t in str(exc).lower() for t in ("413", "429", "tokens", "too large", "rate_limit")):
                 raise
+            items_out: list[Any] = []
             for sub in _chunk(chunk, 15):
                 sub_prompt = _build_prompt(sub)
                 sub_res: PostingExtractionBatch = _invoke_with_fallback(
-                    lambda m, p=sub_prompt: m.with_structured_output(PostingExtractionBatch).invoke(p), llm
+                    lambda m, p=sub_prompt: m.with_structured_output(PostingExtractionBatch).invoke(p), llm, local_notes
                 )
-                for item in sub_res.extractions:
-                    out[item.posting_id] = item
+                items_out.extend(sub_res.extractions)
+            return items_out, local_notes["llm_calls"], local_notes["llm_tokens"]
+
+    chunks = [c for c in _chunk(postings, batch_size()) if c]
+    out: dict[str, Any] = {}
+    if len(chunks) == 1:
+        chunk_results = [_run_chunk(chunks[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
+            chunk_results = list(pool.map(_run_chunk, chunks))
+
+    for extractions, calls, tokens in chunk_results:
+        if run_notes is not None:
+            run_notes["llm_calls"] = run_notes.get("llm_calls", 0) + calls
+            run_notes["llm_tokens"] = run_notes.get("llm_tokens", 0) + tokens
+        for item in extractions:
+            out[item.posting_id] = item
     return out
 
 
 MAX_TOOL_CALLS_PER_FETCH = 6
 
 
-def _tool_calling_fetch(plan: dict, llm: Any = None) -> tuple[list[dict], int, list[str]]:
+def _tool_calling_fetch(plan: dict, llm: Any = None, run_notes: Optional[dict] = None) -> tuple[list[dict], int, list[str]]:
     """Real LLM-driven tool-calling (architecture rule #4): the MODEL
     decides which title variants, pages, and max_days_old to call
     adzuna_search with, guided by the drafted search_plan — this is the
@@ -375,7 +443,7 @@ def _tool_calling_fetch(plan: dict, llm: Any = None) -> tuple[list[dict], int, l
     """
     from langchain_core.messages import HumanMessage, SystemMessage
 
-    from src.tools import adzuna_search
+    from src.tools import adzuna_search, redact_secrets
 
     messages = [
         SystemMessage(content=(
@@ -398,14 +466,29 @@ def _tool_calling_fetch(plan: dict, llm: Any = None) -> tuple[list[dict], int, l
     errors: list[str] = []
 
     response = _invoke_with_fallback(
-        lambda m: m.bind_tools([adzuna_search]).invoke(messages), llm
+        lambda m: m.bind_tools([adzuna_search]).invoke(messages), llm, run_notes
     )
     tool_calls = (getattr(response, "tool_calls", None) or [])[:MAX_TOOL_CALLS_PER_FETCH]
-    for tool_call in tool_calls:
+    plan_cc = plan.get("country_code", "")
+    for raw_call in tool_calls:
+        # Clamp country_code to the mapped plan country so a model hallucination
+        # cannot query the wrong country endpoint or inject arbitrary URL segments.
+        tool_call = dict(raw_call)
+        args = dict(tool_call.get("args") or {})
+        if plan_cc and args.get("country_code") not in COUNTRY_CURRENCY:
+            args["country_code"] = plan_cc
+        elif plan_cc:
+            args["country_code"] = plan_cc
+        args.setdefault("title", (plan.get("title_variants") or [""])[0])
+        args.setdefault("location", plan.get("location_query", ""))
+        args.setdefault("max_days_old", plan.get("max_days_old", 60))
+        tool_call["args"] = args
         try:
             tool_message = adzuna_search.invoke(tool_call)
-        except Exception as exc:  # jobs API down/misconfigured: degrade, don't crash
-            errors.append(f"Fetch call {tool_call.get('args')} failed ({exc}); continuing with what we have.")
+        except Exception as exc:  # jobs API down/misconfigured: record redacted error
+            safe_err = redact_secrets(str(exc))
+            safe_args = {k: v for k, v in args.items() if k in ("title", "country_code", "location", "page")}
+            errors.append(f"Fetch call {safe_args} failed ({safe_err}); continuing with available postings.")
             continue
         artifact = tool_message.artifact or {}
         new_postings.extend(artifact.get("postings", []))
@@ -429,23 +512,46 @@ def fetch_postings(state: AgentState, llm: Any = None) -> dict:
     run_notes = dict(state.get("run_notes", {}))
 
     if not plan.get("country_code"):
-        run_notes["assumptions"] = run_notes.get("assumptions", []) + [
+        note = (
             f"Location {state['request'].get('location')!r} is not in our supported "
             "country map; no postings could be fetched."
-        ]
+        )
+        existing_notes = run_notes.get("assumptions", [])
+        if note not in existing_notes:
+            run_notes["assumptions"] = existing_notes + [note]
         return {"postings": [], "run_notes": run_notes}
 
-    new_postings, open_jobs_count_this_round, fetch_errors = _tool_calling_fetch(plan, llm)
+    new_postings, open_jobs_count_this_round, fetch_errors = _tool_calling_fetch(plan, llm, run_notes)
+    if fetch_errors and not new_postings and not state.get("postings"):
+        raise RuntimeError(f"Jobs API unavailable: {fetch_errors[0]}")
     if fetch_errors:
         run_notes["assumptions"] = run_notes.get("assumptions", []) + fetch_errors
-    open_jobs_count = max(run_notes.get("open_jobs_count", 0), open_jobs_count_this_round)
+    # Keep the local market's open_jobs_count once established so Retry 2's
+    # regional/country-wide widening (e.g. Jaipur -> all India) does not
+    # overwrite the city's open-job count with a national 15,000+ figure.
+    prev_open = run_notes.get("open_jobs_count", 0)
+    location_widened = state.get("retry_count", 0) >= 2
+    if location_widened and prev_open > 0:
+        open_jobs_count = prev_open
+    else:
+        open_jobs_count = max(prev_open, open_jobs_count_this_round)
 
-    already_ids = {p.get("id") for p in state.get("postings", [])}
-    deduped_new = [
-        p for p in dedupe_postings(new_postings) if p.get("id") not in already_ids
-    ]
+    # Cross-round dedupe: combine existing postings first so a re-posted ad
+    # returned under a new ID on retry 1 or 2 still collapses on (title, company, location).
+    existing_postings = state.get("postings", [])
+    already_ids = {p.get("id") for p in existing_postings}
+    combined_deduped = dedupe_postings(existing_postings + new_postings)
+    deduped_new = [p for p in combined_deduped if p.get("id") not in already_ids]
 
-    extractions = _extract_relevance_and_skills(deduped_new, state["request"].get("role", ""), llm)
+    req = state["request"]
+    extractions = _extract_relevance_and_skills(
+        deduped_new,
+        req.get("role", ""),
+        llm,
+        seniority=req.get("seniority"),
+        remote=req.get("remote"),
+        run_notes=run_notes,
+    )
     relevant_new = [p for p in deduped_new if extractions.get(p["id"], None) and extractions[p["id"]].is_relevant]
     new_skills = {pid: ext.skills for pid, ext in extractions.items() if ext.is_relevant}
 
@@ -483,9 +589,10 @@ def evaluate_enough(state: AgentState):
 
     threshold = relevant_postings_threshold()
     postings = state.get("postings", [])
+    has_country = bool(state.get("search_plan", {}).get("country_code"))
     enough = len(postings) >= threshold
     retries_left = state.get("retry_count", 0) < MAX_RETRIES
-    if not enough and retries_left:
+    if has_country and not enough and retries_left:
         return "broaden_search"
 
     skills = state.get("posting_skills", {})
@@ -500,26 +607,45 @@ def evaluate_enough(state: AgentState):
 
 
 def analyse_batch(state: dict) -> dict:
-    """One Send-fanned-out batch. Receives ONLY its own payload (Send
-    replaces, not merges, the state a node sees) — so this node is pure and
-    has no access to the rest of AgentState, by design. It does no LLM call
-    (skills/relevance were already extracted in fetch_postings); it just
-    passes its slice through so merge_analysis can recombine the full,
-    un-split dataset and run the real statistics once, in one place
-    (analysis.build_facts), rather than duplicating median/IQR logic
-    per-batch."""
+    """One Send-fanned-out batch worker. Receives ONLY its own slice payload
+    (Send replaces, not merges, the state a worker sees) and computes per-batch
+    skill counts, employer counts, annualised non-predicted salaries, predicted
+    salary count, and posting ages in parallel before merge_analysis joins them."""
+    from collections import Counter
+    from datetime import datetime, timezone
+
+    from src.analysis import _normalise_text, count_skills, non_predicted_salaried_postings
+
+    batch_postings = state["batch_postings"]
+    batch_skills = state["batch_skills"]
+    salaried = non_predicted_salaried_postings(batch_postings)
+    now = datetime.now(timezone.utc)
+    ages: list[int] = []
+    for p in batch_postings:
+        try:
+            created = datetime.fromisoformat(p["created"].replace("Z", "+00:00"))
+            ages.append((now - created).days)
+        except Exception:
+            continue
+
     return {"analysis_batches": [{
-        "postings": state["batch_postings"],
-        "skills": state["batch_skills"],
+        "postings": batch_postings,
+        "skills": batch_skills,
+        "batch_skill_counts": dict(count_skills(list(batch_skills.values()))),
+        "batch_employers": dict(Counter(p.get("company") for p in batch_postings if p.get("company"))),
+        "batch_titles": dict(Counter(_normalise_text(p.get("title", "")) for p in batch_postings if p.get("title"))),
+        "batch_annual_salaries": [p["_annual_mid"] for p in salaried],
+        "batch_n_predicted": sum(1 for p in batch_postings if p.get("salary_is_predicted")),
+        "batch_ages_days": ages,
     }]}
 
 
 def merge_analysis(state: AgentState) -> dict:
-    """Join node after the Send fan-out. Recombines every batch's postings
-    and skills, then computes the three analysis dimensions in one pass
-    over the full set via analysis.build_facts (all numbers code-computed,
-    per rule #9)."""
-    from src.analysis import build_facts
+    """Join node after the Send fan-out. Combines all batch payloads and runs
+    the global quartiles, 1.5x IQR filter, and 2-employer skill check in one
+    authoritative pass via analysis.build_facts (all numbers code-computed)."""
+    from src.analysis import build_facts, convert_facts_currency
+    from src.config import fx_multiplier
 
     batches = state.get("analysis_batches", [])
     all_postings: list[dict] = []
@@ -533,33 +659,89 @@ def merge_analysis(state: AgentState) -> dict:
 
     run_notes = dict(state.get("run_notes", {}))
     run_notes["postings_analysed"] = facts["n_postings"]
+
+    country = state.get("search_plan", {}).get("country_code", "")
+    native_ccy = COUNTRY_CURRENCY.get(country, "")
+    wanted_ccy = (state.get("request", {}).get("currency") or "").strip().upper()
+    if wanted_ccy and native_ccy and wanted_ccy != native_ccy:
+        rate = fx_multiplier(native_ccy, wanted_ccy)
+        if rate is not None:
+            facts = convert_facts_currency(facts, native_ccy, wanted_ccy, rate)
+            inv = 1.0 / rate if rate else 0.0
+            fx_note = (
+                f"Converted compensation from native {native_ccy} to requested {wanted_ccy} "
+                f"using static reference rate (1 {wanted_ccy} ≈ {inv:,.2f} {native_ccy})."
+            )
+        else:
+            facts["currency"] = native_ccy
+            fx_note = f"Requested currency {wanted_ccy} is not in the static FX table; reported pay in native {native_ccy}."
+        if fx_note not in run_notes.get("assumptions", []):
+            run_notes["assumptions"] = run_notes.get("assumptions", []) + [fx_note]
+    elif native_ccy:
+        facts["currency"] = native_ccy
+
+    if facts.get("n_salary_outliers_excluded", 0) > 0:
+        note = f"Excluded {facts['n_salary_outliers_excluded']} non-predicted salary outlier(s) outside plausibility/1.5x IQR bounds."
+        if note not in run_notes.get("assumptions", []):
+            run_notes["assumptions"] = run_notes.get("assumptions", []) + [note]
     return {"merged_analysis": facts, "run_notes": run_notes}
 
 
-def broaden_search(state: AgentState) -> dict:
-    """Step 1: add title synonyms and drop seniority. Step 2: widen location
-    (handled by relaxing location_query) and max_days_old. After that,
-    evaluate_enough's retries_left check sends us to analyse regardless."""
+_BUILTIN_ROLE_SYNONYMS: dict[str, list[str]] = {
+    "engineer": ["developer", "programmer"],
+    "software engineer": ["software developer", "backend engineer"],
+    "data analyst": ["business analyst", "analytics associate"],
+    "data scientist": ["machine learning engineer", "applied scientist"],
+    "product manager": ["product owner", "technical product manager"],
+    "devops engineer": ["site reliability engineer", "platform engineer"],
+}
+
+
+def broaden_search(state: AgentState, llm: Any = None) -> dict:
+    """Retry 1: drop seniority and add title synonyms (via built-in table or a
+    small RoleSynonyms structured call for unseen roles). Retry 2: widen
+    'City, Region' to 'Region' (or country-wide if single-part) and double
+    max_days_old up to 365. Every broadening step is recorded in run_notes."""
     plan = dict(state["search_plan"])
     retry_count = state.get("retry_count", 0) + 1
     run_notes = dict(state.get("run_notes", {}))
     run_notes["retries_used"] = retry_count
     run_notes["broadened"] = True
 
-    role = state["request"].get("role", "")
+    role = state["request"].get("role", "").strip()
     if retry_count == 1:
-        # broaden step 1: synonyms + drop seniority
-        synonyms = {
-            "engineer": ["developer", "programmer"],
-            "data analyst": ["business analyst", "analytics associate"],
-        }.get(role.strip().lower(), [])
-        plan["title_variants"] = list({*plan.get("title_variants", []), role, *synonyms})
+        synonyms = list(_BUILTIN_ROLE_SYNONYMS.get(role.lower(), []))
+        if not synonyms and role:
+            try:
+                syn_prompt = (
+                    f"Give 2-3 close job-board title synonyms for {role!r} "
+                    "(exclude seniority prefixes; return concise titles only)."
+                )
+                syn_res: RoleSynonyms = _invoke_with_fallback(
+                    lambda m: m.with_structured_output(RoleSynonyms).invoke(syn_prompt), llm, run_notes
+                )
+                synonyms = [s.strip() for s in syn_res.synonyms if s.strip()][:3]
+            except Exception:
+                # Fall back to safe suffix/token expansion when offline or unqueued in unit tests.
+                synonyms = [f"{role} Specialist"] if " " not in role else [role.split()[-1]]
+        # Drop seniority-prefixed variants from initial plan and deduplicate preserving order.
+        plan["title_variants"] = list(dict.fromkeys(v for v in [role, *synonyms] if v))
+        variants_label = ", ".join(plan["title_variants"])
+        note = f"Retry 1 broadened title variants to {variants_label} (seniority constraint relaxed)."
     else:
-        # broaden step 2: widen location + recency window
         location = state["request"].get("location", "")
-        plan["location_query"] = location.split(",")[0].strip() if "," in location else ""
+        parts = [p.strip() for p in location.split(",") if p.strip()]
+        # 'Austin, Texas' -> 'Texas' (broader region); 'Bangalore' -> '' (whole country).
+        widened_loc = parts[1] if len(parts) > 1 else ""
+        plan["location_query"] = widened_loc
         plan["max_days_old"] = min(plan.get("max_days_old", 60) * 2, 365)
+        target_desc = repr(widened_loc) if widened_loc else f"country-wide ({plan.get('country_code', '').upper()})"
+        note = (
+            f"Retry 2 widened location from {location!r} to {target_desc} "
+            f"and extended recency window to {plan['max_days_old']} days."
+        )
 
+    run_notes["assumptions"] = run_notes.get("assumptions", []) + [note]
     return {"search_plan": plan, "retry_count": retry_count, "run_notes": run_notes}
 
 
@@ -572,7 +754,7 @@ def _template_brief_from_facts(facts: dict, request: dict, fmt: dict) -> dict:
     directly from the formatted facts. Used when the LLM is unavailable,
     returns malformed output twice in a row (primary + fallback model), or
     keeps inventing numbers not in the facts JSON."""
-    from src.analysis import template_insight_texts
+    from src.analysis import outlook_reason, template_insight_texts
 
     top_skills = [s for s, _ in facts.get("top_skills", [])[:5]]
     return {
@@ -585,7 +767,7 @@ def _template_brief_from_facts(facts: dict, request: dict, fmt: dict) -> dict:
         "recommended_job_title": request.get("role", ""),
         "recommended_salary_band": fmt["salary_band"],
         "recommended_top_skills": top_skills,
-        "hiring_outlook_reason": "Rule-based proxy from volume, employer concentration, pay disclosure and recency; see run notes.",
+        "hiring_outlook_reason": outlook_reason(facts, fmt),
     }
 
 
@@ -597,27 +779,48 @@ def write_brief(state: AgentState, llm: Any = None) -> dict:
     never crashes and never returns a fabricated number (rule #14/#9)."""
     from src.analysis import (
         INSIGHT_KEYS, confidence_tag, format_facts, insight_support,
-        template_insight_texts, text_has_unauthorised_numbers,
+        outlook_reason, template_insight_texts, text_has_unauthorised_numbers,
     )
-    from src.config import COUNTRY_CURRENCY, MissingAPIKeyError, get_llm as _get_llm
+    from src.config import COUNTRY_CURRENCY, MissingAPIKeyError, get_llm as _get_llm, relevant_postings_threshold
 
     facts = state["merged_analysis"]
     request = state["request"]
     run_notes = dict(state.get("run_notes", {}))
     wording: Optional[dict] = None
 
-    # Pay is reported in the searched country's own currency (Adzuna does no
-    # conversion); say so if the user asked for a different one.
-    country = state.get("search_plan", {}).get("country_code", "")
-    currency = COUNTRY_CURRENCY.get(country, "")
-    wanted = (request.get("currency") or "").upper()
-    if wanted and currency and wanted != currency:
-        run_notes["assumptions"] = run_notes.get("assumptions", []) + [
-            f"Requested currency {wanted}, but Adzuna reports pay in {currency}; no conversion was applied."
-        ]
+    def _add_note(note: str) -> None:
+        existing = run_notes.get("assumptions", [])
+        if note not in existing:
+            run_notes["assumptions"] = existing + [note]
+
+    # Pay currency: use the converted currency stamped on facts (if user asked
+    # for GBP/USD/etc.), else fall back to the searched country's native currency.
+    plan = state.get("search_plan", {})
+    country = plan.get("country_code", "")
+    currency = facts.get("currency") or COUNTRY_CURRENCY.get(country, "")
+    if country:
+        _add_note(f"Search window covered postings up to {plan.get('max_days_old', 60)} days old in Adzuna ({country.upper()}).")
+    if facts.get("n_salary_predicted", 0) > 0:
+        _add_note(
+            f"Excluded {facts['n_salary_predicted']} Adzuna ML-predicted salary estimate(s) from compensation benchmarks."
+        )
+    threshold = relevant_postings_threshold()
+    if 0 < facts["n_postings"] < threshold:
+        _add_note(
+            f"Thin sample ({facts['n_postings']} relevant postings, below the {threshold}-posting target); treat benchmarks as directional."
+        )
+    if request.get("seniority"):
+        _add_note(f"Applied seniority filter {request['seniority']!r} during relevance screening.")
+    if request.get("remote") is not None:
+        _add_note(f"Applied work-arrangement filter ({'remote' if request['remote'] else 'on-site/hybrid'}) during relevance screening.")
+
     # The model only ever sees these ready-formatted strings ("11.9%",
     # "INR 1,100,000 per year"), so the brief never shows raw ratios.
     fmt = format_facts(facts, currency)
+    thin_hint = (
+        f" Mention clearly in the summary that the sample is thin ({facts['n_postings']} relevant postings)."
+        if 0 < facts["n_postings"] < threshold else ""
+    )
 
     def _try_call(model) -> Optional[dict]:
         structured = model.with_structured_output(BriefWording)
@@ -626,27 +829,45 @@ def write_brief(state: AgentState, llm: Any = None) -> dict:
             "Copy numbers, percentages, and currency amounts verbatim as written in Facts "
             "(keep %, currency code, commas, and 'per year'); never invent, convert, or "
             "introduce any other digits (for example say 'interquartile range' rather than '50%'). "
-            f"Give exactly one insight per key, using these keys: {list(INSIGHT_KEYS)}. "
+            f"Give exactly one insight per key, using these keys: {list(INSIGHT_KEYS)}.{thin_hint} "
             f"Role: {request.get('role')!r}, location: {request.get('location')!r}.\n"
             f"Facts: {fmt}"
         )
         result: BriefWording = structured.invoke(prompt)
         run_notes["llm_calls"] = run_notes.get("llm_calls", 0) + 1
+        meta = getattr(result, "usage_metadata", None)
+        if isinstance(meta, dict) and isinstance(meta.get("total_tokens"), int):
+            run_notes["llm_tokens"] = run_notes.get("llm_tokens", 0) + meta["total_tokens"]
         candidate = result.model_dump()
         all_text = " ".join([
-            candidate["summary"], candidate["hiring_outlook_reason"],
+            candidate["summary"],
             *[i["text"] for i in candidate["insights"]],
         ])
         if text_has_unauthorised_numbers(all_text, facts):
             return None
         return candidate
 
-    primary_model = llm if llm is not None else _get_llm()
+    primary_model: Any = None
+    if llm is not None:
+        primary_model = llm
+    else:
+        try:
+            primary_model = _get_llm()
+        except MissingAPIKeyError:
+            # If GROQ_API_KEY / FALLBACK_PROVIDER is configured, try fallback
+            # before failing; otherwise preserve MissingAPIKeyError for clear UI/CLI messaging.
+            try:
+                _get_llm(use_fallback=True)
+            except MissingAPIKeyError:
+                raise
+
     # Attempt 1: primary model. Attempt 2: retry primary once on transient/number
-    # errors (skipped immediately on 429/auth errors). Attempt 3: fallback model
-    # (e.g. Groq when GROQ_API_KEY is set). Then fall back to the code template.
-    skip_primary_retry = False
+    # errors (skipped immediately on 429/auth errors or missing primary key).
+    # Attempt 3: fallback model (e.g. Groq when GROQ_API_KEY is set). Then code template.
+    skip_primary_retry = primary_model is None
     for idx, attempt_model in enumerate((primary_model, primary_model, "__fallback__")):
+        if attempt_model is None:
+            continue
         if idx == 1 and skip_primary_retry:
             continue
         model = attempt_model
@@ -707,7 +928,7 @@ def write_brief(state: AgentState, llm: Any = None) -> dict:
         },
         "hiring_outlook": {
             "value": facts["hiring_outlook_value"],
-            "reason": wording["hiring_outlook_reason"],
+            "reason": outlook_reason(facts, fmt),
         },
         "run_notes": run_notes,
         # Differentiator: real-data-only ad-planning stats, carried straight

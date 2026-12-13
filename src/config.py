@@ -45,15 +45,20 @@ _COUNTRY_NAMES = {
     "ca": ["canada", "toronto", "vancouver", "montreal", "calgary", "ottawa"],
     "ch": ["switzerland", "zurich", "geneva"], "de": ["germany", "berlin", "munich", "hamburg", "frankfurt"],
     "es": ["spain", "madrid", "barcelona"], "fr": ["france", "paris", "lyon", "marseille"],
-    "gb": ["uk", "united kingdom", "england", "scotland", "wales", "london", "manchester", "birmingham", "edinburgh"],
+    "gb": ["uk", "united kingdom", "england", "scotland", "wales", "london", "manchester", "birmingham", "edinburgh",
+           "leeds", "bristol", "glasgow", "liverpool", "sheffield", "newcastle", "nottingham", "cardiff", "belfast",
+           "cambridge", "oxford", "reading", "southampton", "northern ireland"],
     "in": ["india", "bangalore", "bengaluru", "mumbai", "delhi", "new delhi", "pune", "hyderabad", "chennai",
-           "kolkata", "gurgaon", "gurugram", "noida", "ahmedabad"],
+           "kolkata", "gurgaon", "gurugram", "noida", "ahmedabad", "jaipur", "indore", "coimbatore", "kochi",
+           "chandigarh", "lucknow", "nagpur", "surat", "vadodara", "bhopal", "thiruvananthapuram", "visakhapatnam",
+           "mysore", "karnataka", "maharashtra", "tamil nadu", "telangana", "kerala", "gujarat", "rajasthan"],
     "it": ["italy", "rome", "milan"], "mx": ["mexico", "mexico city"],
     "nl": ["netherlands", "amsterdam", "rotterdam"], "nz": ["new zealand", "auckland", "wellington"],
     "pl": ["poland", "warsaw", "krakow"], "sg": ["singapore"],
-    "us": ["usa", "us", "united states", "america", "new york", "los angeles", "chicago", "houston", "dallas",
+    "us": ["usa", "us", "united states", "america", "nyc", "new york", "los angeles", "chicago", "houston", "dallas",
            "austin", "san francisco", "seattle", "boston", "atlanta", "denver", "san diego", "san jose",
-           "phoenix", "miami", "indianapolis", "alabama", "alaska", "arizona", "arkansas", "california",
+           "phoenix", "miami", "indianapolis", "portland", "philadelphia", "charlotte", "detroit", "minneapolis",
+           "nashville", "las vegas", "salt lake city", "raleigh", "columbus", "san antonio", "fargo", "boise", "alabama", "alaska", "arizona", "arkansas", "california",
            "colorado", "connecticut", "delaware", "florida", "georgia", "hawaii", "idaho", "illinois", "indiana",
            "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan",
            "minnesota", "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire",
@@ -64,13 +69,61 @@ _COUNTRY_NAMES = {
 }
 COUNTRY_MAP = {name: code for code, names in _COUNTRY_NAMES.items() for name in names}
 
-# Adzuna reports pay in each country's own currency; the brief labels it with
-# this code (no conversion is attempted).
+_US_STATE_CODES = {
+    "al", "ak", "az", "ar", "ca", "co", "ct", "de", "dc", "fl", "ga", "hi", "id", "il", "in",
+    "ia", "ks", "ky", "la", "me", "md", "ma", "mi", "mn", "ms", "mo", "mt", "ne", "nv", "nh",
+    "nj", "nm", "ny", "nc", "nd", "oh", "ok", "or", "pa", "ri", "sc", "sd", "tn", "tx", "ut",
+    "vt", "va", "wa", "wv", "wi", "wy",
+}
+
+# Countries Adzuna does NOT serve; catching them explicitly avoids false city
+# collisions such as "Hyderabad, Pakistan" -> India or "Tbilisi, Georgia" -> US.
+_UNSUPPORTED_COUNTRIES = {
+    "pakistan", "bangladesh", "sri lanka", "nepal", "uae", "united arab emirates", "dubai",
+    "saudi arabia", "qatar", "japan", "china", "south korea", "korea", "taiwan", "hong kong",
+    "indonesia", "malaysia", "thailand", "vietnam", "philippines", "ireland", "dublin",
+    "portugal", "sweden", "norway", "denmark", "finland", "greece", "czechia", "czech republic",
+    "hungary", "romania", "ukraine", "turkey", "israel", "egypt", "nigeria", "kenya",
+    "argentina", "chile", "colombia", "peru", "tbilisi", "batumi",
+}
+
+# Adzuna reports pay in each country's own currency. When the user requests a
+# different ISO currency (or recalls one from LangGraph Store), we convert via
+# approximate static USD pivot rates (1 USD = X units) and record the exact
+# rate in run_notes.assumptions so every number stays deterministic & offline.
 COUNTRY_CURRENCY = {
     "at": "EUR", "au": "AUD", "be": "EUR", "br": "BRL", "ca": "CAD", "ch": "CHF", "de": "EUR",
     "es": "EUR", "fr": "EUR", "gb": "GBP", "in": "INR", "it": "EUR", "mx": "MXN", "nl": "EUR",
     "nz": "NZD", "pl": "PLN", "sg": "SGD", "us": "USD", "za": "ZAR",
 }
+
+USD_EXCHANGE_RATES: dict[str, float] = {
+    "USD": 1.0,
+    "EUR": 0.93,
+    "GBP": 0.79,
+    "INR": 84.5,
+    "AUD": 1.54,
+    "CAD": 1.40,
+    "CHF": 0.88,
+    "SGD": 1.34,
+    "NZD": 1.69,
+    "BRL": 5.80,
+    "MXN": 20.2,
+    "PLN": 4.05,
+    "ZAR": 18.1,
+}
+
+
+def fx_multiplier(from_currency: str, to_currency: str) -> Optional[float]:
+    """Return multiplier M such that amount_in_to = amount_in_from * M, or None
+    if either currency code is unknown."""
+    src = (from_currency or "").strip().upper()
+    dst = (to_currency or "").strip().upper()
+    if not src or not dst or src not in USD_EXCHANGE_RATES or dst not in USD_EXCHANGE_RATES:
+        return None
+    if src == dst:
+        return 1.0
+    return USD_EXCHANGE_RATES[dst] / USD_EXCHANGE_RATES[src]
 
 
 def map_location_to_country(location: str) -> Optional[str]:
@@ -83,8 +136,16 @@ def map_location_to_country(location: str) -> Optional[str]:
     import re
 
     loc = location.lower().strip()
+    if not loc:
+        return None
+    for unsup in _UNSUPPORTED_COUNTRIES:
+        if re.search(rf"\b{re.escape(unsup)}\b", loc):
+            return None
     parts = [p.strip() for p in loc.split(",") if p.strip()]
-    for part in reversed(parts):
+    for idx in range(len(parts) - 1, -1, -1):
+        part = parts[idx]
+        if idx > 0 and part in _US_STATE_CODES:
+            return "us"
         if part in COUNTRY_MAP:
             return COUNTRY_MAP[part]
     # Longest names first so 'new york' beats a shorter overlapping name.
@@ -154,15 +215,16 @@ def get_llm(model_override: Optional[str] = None, use_fallback: bool = False):
                 "Missing GEMINI_API_KEY: copy .env.example to .env"
             )
         from langchain_google_genai import ChatGoogleGenerativeAI
-        # Keep max_retries low when a fallback (e.g. Groq) is configured so a
-        # 429 free-tier quota error fails over in ~2s instead of stalling 66s.
+        # Keep max_retries=0 when a fallback (e.g. Groq) is configured so a 429
+        # quota error fails over in ~2s instead of waiting out google-genai's
+        # internal 60s retry-delay backoff.
         has_fallback = bool(_get_setting("FALLBACK_MODEL") or _get_setting("FALLBACK_PROVIDER") or _get_setting("GROQ_API_KEY"))
         return ChatGoogleGenerativeAI(
             model=model,
             google_api_key=key,
             temperature=0,
             thinking_budget=0,
-            max_retries=1 if has_fallback else 2,
+            max_retries=0 if has_fallback else 2,
         )
 
     if provider == "groq":
@@ -235,13 +297,18 @@ def store_file_path() -> str:
 
 def load_persisted_store(store) -> None:
     """Populate an InMemoryStore from STORE_FILE if it exists. No-op (not
-    an error) if the file is missing — first run on a fresh machine."""
+    an error) if the file is missing or malformed."""
     import json
     path = store_file_path()
     if not os.path.exists(path):
         return
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return
+    if not isinstance(data, dict):
+        return
     value = data.get("/".join(STORE_NAMESPACE), {}).get(STORE_KEY)
     if value is not None:
         store.put(STORE_NAMESPACE, STORE_KEY, value)

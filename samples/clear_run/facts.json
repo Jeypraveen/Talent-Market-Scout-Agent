@@ -1,4 +1,5 @@
 {
+  "as_of_utc": "2026-12-12T12:46:18+00:00",
   "n_postings": 66,
   "open_jobs_count": 292,
   "median_salary": 1100000.0,
@@ -14,11 +15,7 @@
       3
     ],
     [
-      "Smiths Detection",
-      2
-    ],
-    [
-      "MiQ",
+      "eBay",
       2
     ],
     [
@@ -28,33 +25,37 @@
     [
       "HyrHub",
       2
+    ],
+    [
+      "MiQ",
+      2
     ]
   ],
   "top_employer_share": 0.045,
   "median_days_old": 17.5,
   "top_skills": [
     [
-      "SQL",
-      6
+      "Reporting",
+      9
     ],
     [
       "AI",
       6
     ],
     [
-      "reporting",
-      5
+      "Data Analytics",
+      6
     ],
     [
-      "data analytics",
-      4
+      "SQL",
+      6
     ],
     [
-      "Reporting",
-      4
+      "Analytics",
+      3
     ],
     [
-      "data validation",
+      "automation",
       3
     ],
     [
@@ -62,15 +63,15 @@
       3
     ],
     [
-      "automation",
-      2
+      "Clinical Data Analysis",
+      3
     ],
     [
-      "Python",
-      2
+      "data validation",
+      3
     ],
     [
-      "Data Analytics",
+      "Data Quality",
       2
     ]
   ],

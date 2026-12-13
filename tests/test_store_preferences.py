@@ -123,3 +123,24 @@ def test_json_persistence_round_trips(monkeypatch, tmp_path, many_postings):
         config=_thread_config(),
     )
     assert result2["request"]["currency"] == "GBP"
+    assert result2["merged_analysis"]["currency"] == "GBP"
+
+
+def test_explicit_gbp_on_india_request_converts_inr_salaries_to_gbp(monkeypatch, tmp_path, many_postings):
+    """When a user requests GBP for an Indian city (native INR), compensation
+    benchmarks and the salary band must convert to GBP using static FX rates
+    and record the reference rate in run_notes.assumptions."""
+    monkeypatch.setenv("STORE_FILE", str(tmp_path / "store.json"))
+    _mock_llm_and_adzuna(monkeypatch, many_postings, n_runs=1)
+    app = build_graph(store=InMemoryStore())
+
+    result = app.invoke(
+        {"raw_request": "Product Manager, Jaipur",
+         "request": {"role": "Product Manager", "location": "Jaipur", "currency": "GBP"}},
+        config=_thread_config(),
+    )
+    assert result["merged_analysis"]["currency"] == "GBP"
+    assert result["merged_analysis"]["native_currency"] == "INR"
+    assert result["merged_analysis"]["median_salary"] < 50_000  # ~INR 1,000,000 -> ~GBP 9,349
+    assert result["brief"]["recommendations"]["salary_band"].startswith("GBP ")
+    assert any("Converted compensation from native INR to requested GBP" in a for a in result["run_notes"]["assumptions"])

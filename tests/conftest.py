@@ -6,6 +6,7 @@ without ever importing a provider SDK in tests.
 from __future__ import annotations
 
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -24,10 +25,22 @@ class _BoundToolsLLM:
         self._parent = parent
 
     def invoke(self, messages):
-        self._parent.calls.append(("bind_tools", messages))
-        if not self._parent._tool_responses:
-            raise AssertionError("ScriptedStructuredLLM has no queued tool-calling response")
-        return self._parent._tool_responses.pop(0)
+        with self._parent._lock:
+            self._parent.calls.append(("bind_tools", messages))
+            if not self._parent._tool_responses:
+                raise AssertionError("ScriptedStructuredLLM has no queued tool-calling response")
+            return self._parent._tool_responses.pop(0)
+
+
+class _BoundStructuredLLM:
+    """Thread-safe structured-output handle for a specific Pydantic schema."""
+
+    def __init__(self, parent: "ScriptedStructuredLLM", schema_name: str):
+        self._parent = parent
+        self._schema_name = schema_name
+
+    def invoke(self, prompt):
+        return self._parent._invoke_schema(self._schema_name, prompt)
 
 
 class ScriptedStructuredLLM:
@@ -48,6 +61,7 @@ class ScriptedStructuredLLM:
     """
 
     def __init__(self):
+        self._lock = threading.Lock()
         self._queues: dict[str, list] = {}
         self._raise_on: dict[str, Exception] = {}
         self._tool_responses: list = []
@@ -55,15 +69,18 @@ class ScriptedStructuredLLM:
         self._bound_schema_name: str | None = None
 
     def queue(self, schema, responses: list):
-        self._queues.setdefault(schema.__name__, []).extend(responses)
+        with self._lock:
+            self._queues.setdefault(schema.__name__, []).extend(responses)
         return self
 
     def raise_next(self, schema, exc: Exception):
-        self._raise_on[schema.__name__] = exc
+        with self._lock:
+            self._raise_on[schema.__name__] = exc
         return self
 
     def queue_tool_responses(self, responses: list):
-        self._tool_responses.extend(responses)
+        with self._lock:
+            self._tool_responses.extend(responses)
         return self
 
     def bind_tools(self, tools):
@@ -71,18 +88,21 @@ class ScriptedStructuredLLM:
 
     def with_structured_output(self, schema):
         self._bound_schema_name = schema.__name__
-        return self
+        return _BoundStructuredLLM(self, schema.__name__)
+
+    def _invoke_schema(self, name: str | None, prompt):
+        with self._lock:
+            self.calls.append((name, prompt))
+            if name in self._raise_on:
+                exc = self._raise_on.pop(name)
+                raise exc
+            queue = self._queues.get(name, [])
+            if not queue:
+                raise AssertionError(f"ScriptedStructuredLLM has no queued response for {name}")
+            return queue.pop(0)
 
     def invoke(self, prompt):
-        name = self._bound_schema_name
-        self.calls.append((name, prompt))
-        if name in self._raise_on:
-            exc = self._raise_on.pop(name)
-            raise exc
-        queue = self._queues.get(name, [])
-        if not queue:
-            raise AssertionError(f"ScriptedStructuredLLM has no queued response for {name}")
-        return queue.pop(0)
+        return self._invoke_schema(self._bound_schema_name, prompt)
 
 
 def make_posting(i: int, salary_predicted: bool = False, days_old: int = 5, company: str = None,

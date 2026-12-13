@@ -1,4 +1,5 @@
 {
+  "as_of_utc": "2026-12-12T11:47:20+00:00",
   "n_postings": 87,
   "open_jobs_count": 1573,
   "median_salary": 162350.0,
@@ -22,11 +23,11 @@
       3
     ],
     [
-      "IBM",
+      "Apex Systems",
       2
     ],
     [
-      "Jobot",
+      "Care.com",
       2
     ]
   ],
@@ -38,15 +39,11 @@
       12
     ],
     [
-      "Elasticsearch",
-      12
-    ],
-    [
-      "cloud-native",
+      "C++",
       5
     ],
     [
-      "C++",
+      "cloud-native",
       5
     ],
     [
@@ -54,24 +51,28 @@
       4
     ],
     [
-      "Oracle Cloud Infrastructure",
-      4
+      "C",
+      3
+    ],
+    [
+      "SaaS",
+      3
     ],
     [
       "Wireless",
       3
     ],
     [
-      "C",
-      3
+      "5G",
+      2
     ],
     [
-      "OCI",
-      3
+      "cloud",
+      2
     ],
     [
-      "SaaS",
-      3
+      "Linux",
+      2
     ]
   ],
   "hiring_outlook_value": "Competitive",
@@ -90,7 +91,7 @@
         5
       ]
     ],
-    "freshness_rate_7d": 0.425,
+    "freshness_rate_7d": 0.471,
     "employer_concentration": 0.138,
     "pay_disclosure_share": 0.23
   }

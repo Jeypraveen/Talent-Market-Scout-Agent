@@ -127,6 +127,15 @@ def test_get_llm_auto_fallback_to_groq_when_gemini_quota_exhausted(monkeypatch):
     assert _invoke_with_fallback(lambda m: m.invoke("hi")) == "recovered-via-groq"
 
 
+def test_get_llm_gemini_sets_zero_retries_when_fallback_present(monkeypatch):
+    captured = _fake_provider_module(monkeypatch, "langchain_google_genai", "ChatGoogleGenerativeAI")
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-test")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test")
+    get_llm()
+    assert captured["max_retries"] == 0
+
+
 def test_map_location_to_country_known_and_unknown():
     assert map_location_to_country("Bangalore") == "in"
     assert map_location_to_country("somewhere in Texas") == "us"
@@ -238,3 +247,59 @@ def test_normalise_posting_strips_utm_app_id_query_params():
     norm = _normalise_posting(raw, "in")
     assert norm["url"] == "https://www.adzuna.in/details/123"
     assert "secret_id" not in norm["url"]
+
+
+def test_adzuna_connection_error_never_leaks_app_key(monkeypatch):
+    """H1: requests.ConnectionError embeds the full request URL including
+    ?app_id=...&app_key=...; neither _request_with_backoff nor redact_secrets
+    may ever surface that secret."""
+    import requests as req_lib
+
+    from src import tools as tools_module
+
+    secret_url = "https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=FAKEID_1234&app_key=FAKEKEY_SECRET_5678"
+
+    def boom(url, params, timeout):
+        raise req_lib.ConnectionError(f"HTTPSConnectionPool: Max retries exceeded with url: {secret_url}")
+
+    monkeypatch.setattr(tools_module.requests, "get", boom)
+    monkeypatch.setattr(tools_module.time, "sleep", lambda s: None)
+    monkeypatch.setenv("ADZUNA_CACHE", "0")
+    monkeypatch.setenv("ADZUNA_APP_ID", "FAKEID_1234")
+    monkeypatch.setenv("ADZUNA_APP_KEY", "FAKEKEY_SECRET_5678")
+
+    with pytest.raises(RuntimeError) as exc_info:
+        tools_module.adzuna_search.func(title="Data Analyst", country_code="in")
+    msg = str(exc_info.value)
+    assert "FAKEKEY_SECRET_5678" not in msg
+    assert "FAKEID_1234" not in msg
+    assert "FAKEKEY_SECRET_5678" not in tools_module.redact_secrets(secret_url)
+
+
+def test_expanded_location_map_and_cross_country_collision_guards():
+    """H7: newly added cities & US state codes resolve properly, while cities in
+    unsupported countries ('Hyderabad, Pakistan', 'Tbilisi, Georgia') return None."""
+    assert map_location_to_country("Jaipur") == "in"
+    assert map_location_to_country("Coimbatore") == "in"
+    assert map_location_to_country("Leeds") == "gb"
+    assert map_location_to_country("Cambridge") == "gb"
+    assert map_location_to_country("Cambridge, MA") == "us"
+    assert map_location_to_country("Portland, ME") == "us"
+    assert map_location_to_country("NYC") == "us"
+    assert map_location_to_country("Hyderabad, Pakistan") is None
+    assert map_location_to_country("Tbilisi, Georgia") is None
+    assert map_location_to_country("Dublin, Ireland") is None
+
+
+def test_corrupt_persisted_store_file_does_not_crash(monkeypatch, tmp_path):
+    """M11: a truncated or malformed .store.json must be ignored cleanly."""
+    from langgraph.store.memory import InMemoryStore
+
+    from src.config import load_persisted_store
+
+    bad_file = tmp_path / "corrupt_store.json"
+    bad_file.write_text("{not valid json", encoding="utf-8")
+    monkeypatch.setenv("STORE_FILE", str(bad_file))
+
+    store = InMemoryStore()
+    load_persisted_store(store)  # must not raise

@@ -23,7 +23,7 @@ SKILL_ALIASES = {k.strip().lower(): v for k, v in _RAW_ALIASES.items()}
 # Anything outside this is treated as bad data and excluded, with a count of
 # how many were dropped reported in run_notes (never silently).
 MIN_PLAUSIBLE_ANNUAL = 1_000
-MAX_PLAUSIBLE_ANNUAL = 10_000_000
+MAX_PLAUSIBLE_ANNUAL = 100_000_000  # 10 crore INR; IQR filtering handles tighter per-market outliers
 
 
 # ---------------------------------------------------------------------------
@@ -131,12 +131,21 @@ def merge_skill_aliases(raw_skill: str) -> str:
 
 def count_skills(postings_skills: list[list[str]]) -> Counter:
     """Each posting contributes each distinct (alias-merged) skill at most
-    once, per the PDF's 'counted once per posting' rule."""
-    counter: Counter = Counter()
+    once, per the PDF's 'counted once per posting' rule. Matching is
+    case-insensitive (so 'reporting' and 'Reporting' are one skill) and the
+    first spelling seen (or the alias canonical form) is the display name."""
+    counts: Counter = Counter()
+    display: dict[str, str] = {}
     for skills in postings_skills:
-        unique = {merge_skill_aliases(s) for s in skills if s.strip()}
-        counter.update(unique)
-    return counter
+        keys = set()
+        for s in skills:
+            if not s.strip():
+                continue
+            name = merge_skill_aliases(s)
+            display.setdefault(name.casefold(), name)
+            keys.add(name.casefold())
+        counts.update(keys)
+    return Counter({display[k]: v for k, v in counts.items()})
 
 
 # ---------------------------------------------------------------------------
@@ -172,6 +181,10 @@ def hiring_outlook_value(
     (candidate) data, so this is explicitly a demand-side proxy — the brief
     must say so (rule #12)."""
     score = 0
+    if n_postings < 10:
+        # Too thin to judge: zero or a handful of postings is a scarce market
+        # (or a failed search), never evidence of "plenty of talent".
+        return "Hard to fill"
     if n_postings >= 50:
         score += 1
     if top_employer_share >= 0.3:
@@ -188,14 +201,43 @@ def hiring_outlook_value(
     return "Competitive"
 
 
+def outlook_reason(facts: dict, fmt: dict) -> str:
+    """One-line reason built in code from the SAME four signals that
+    hiring_outlook_value scored, so the stated reason can never contradict
+    the rule (an LLM asked to explain a score it cannot see invents causes)."""
+    n = facts["n_postings"]
+    if n < 10:
+        return (f"Only {n} relevant postings were found, too few to judge demand; "
+                "treat as directional only (demand-side proxy, no candidate-supply data).")
+    hits = []
+    if n >= 50:
+        hits.append(f"{n} relevant postings")
+    if facts["top_employer_share"] >= 0.3:
+        hits.append(f"one employer holding {fmt['top_employer_share']} of postings")
+    if facts["pay_disclosure_rate"] < 0.3:
+        hits.append(f"only {fmt['pay_disclosure']} of postings disclosing pay")
+    if facts["median_days_old"] <= 7:
+        hits.append("a median posting age of 7 days or less")
+    why = " and ".join(hits) if hits else "no demand-pressure signal firing"
+    return (f"Rated {facts['hiring_outlook_value']} based on {why}; "
+            "a demand-side proxy only, with no candidate-supply data.")
+
+
 # ---------------------------------------------------------------------------
 # Facts JSON — the single source of truth handed to the LLM for wording
 # ---------------------------------------------------------------------------
 
-def build_facts(postings: list[dict], postings_skills: dict[str, list[str]], open_jobs_count: int) -> dict:
+def build_facts(
+    postings: list[dict],
+    postings_skills: dict[str, list[str]],
+    open_jobs_count: int,
+    as_of: Optional[datetime] = None,
+) -> dict:
     """postings: deduped + relevant postings actually analysed.
     postings_skills: posting_id -> extracted skill list (from the LLM).
-    open_jobs_count: Adzuna's own total match count (NOT len(postings))."""
+    open_jobs_count: Adzuna's own total match count (NOT len(postings)).
+    as_of: optional UTC timestamp anchor so offline verification of saved runs
+    is deterministic across future calendar days."""
     n = len(postings)
     salaried = non_predicted_salaried_postings(postings)
     raw_values = [p["_annual_mid"] for p in salaried]
@@ -206,25 +248,42 @@ def build_facts(postings: list[dict], postings_skills: dict[str, list[str]], ope
     pay_disclosure_rate = (len(kept_values) / n) if n else 0.0
 
     employers = Counter(p.get("company") for p in postings if p.get("company"))
-    top_employers = employers.most_common(5)
+    top_employers = sorted(employers.items(), key=lambda kv: (-kv[1], str(kv[0]).casefold()))[:5]
     top_employer_share = (top_employers[0][1] / n) if (top_employers and n) else 0.0
 
-    now = datetime.now(timezone.utc)
+    now = as_of or datetime.now(timezone.utc)
     ages_days = []
     for p in postings:
         try:
             created = datetime.fromisoformat(p["created"].replace("Z", "+00:00"))
-            ages_days.append((now - created).days)
+            ages_days.append(max(0, (now - created).days))
         except Exception:
             continue
     median_days_old = median(ages_days) if ages_days else 999.0
 
     skill_counts = count_skills(list(postings_skills.values()))
-    top_skills = skill_counts.most_common(10)
+    # A skill that only one employer's ads mention (e.g. a vendor's own product)
+    # says little about the market, so when multiple employers exist in a >=10
+    # posting sample, require 2+ distinct employers per lead skill.
+    if n >= 10 and len(employers) >= 2:
+        company_by_id = {p.get("id"): p.get("company") for p in postings}
+        employers_per_skill: dict[str, set] = {}
+        for pid, skills in postings_skills.items():
+            for s in skills:
+                if s.strip():
+                    employers_per_skill.setdefault(merge_skill_aliases(s).casefold(), set()).add(company_by_id.get(pid))
+        filtered_skills = Counter({
+            s: c for s, c in skill_counts.items()
+            if len(employers_per_skill.get(s.casefold(), set())) >= 2
+        })
+        if filtered_skills:
+            skill_counts = filtered_skills
+    top_skills = sorted(skill_counts.items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:10]
 
     outlook_value = hiring_outlook_value(n, top_employer_share, pay_disclosure_rate, median_days_old)
 
     return {
+        "as_of_utc": now.isoformat(),
         "n_postings": n,
         "open_jobs_count": open_jobs_count,
         "median_salary": round(med, 2),
@@ -292,6 +351,21 @@ def format_money(value: float, currency: str) -> str:
     return f"{currency} {value:,.0f}".strip()
 
 
+def convert_facts_currency(facts: dict, from_currency: str, to_currency: str, rate: float) -> dict:
+    """Return a copy of `facts` with median/Q1/Q3 salaries converted from
+    `from_currency` to `to_currency` using `rate`, preserving the original
+    native currency metadata so verify_brief.py and UI tables stay exact."""
+    updated = dict(facts)
+    updated["native_currency"] = from_currency
+    updated["currency"] = to_currency
+    updated["fx_rate_applied"] = round(rate, 6)
+    if facts.get("n_salaried_non_predicted", 0) > 0:
+        updated["median_salary"] = round(facts["median_salary"] * rate, 2)
+        updated["q1_salary"] = round(facts["q1_salary"] * rate, 2)
+        updated["q3_salary"] = round(facts["q3_salary"] * rate, 2)
+    return updated
+
+
 def format_facts(facts: dict, currency: str) -> dict:
     """Human-readable version of the facts JSON (strings only)."""
     has_pay = facts["n_salaried_non_predicted"] > 0
@@ -303,13 +377,15 @@ def format_facts(facts: dict, currency: str) -> dict:
         "pay_disclosure": format_pct(facts["pay_disclosure_rate"]),
         "median_salary": f"{format_money(facts['median_salary'], currency)} per year" if has_pay else "not available",
         "salary_band": (
-            f"{format_money(facts['q1_salary'], currency)} - {facts['q3_salary']:,.0f} per year"
+            f"{format_money(facts['q1_salary'], currency)} - {format_money(facts['q3_salary'], currency)} per year"
             if has_pay else "not available"
         ),
         "top_employer": employers[0][0],
         "top_employer_postings": str(employers[0][1]),
         "top_employer_share": format_pct(facts["top_employer_share"]),
-        "median_posting_age": f"{facts['median_days_old']:g} days",
+        "median_posting_age": (
+            f"{facts['median_days_old']:g} days" if facts["n_postings"] and facts["median_days_old"] < 999 else "not available"
+        ),
         "posted_last_7_days": format_pct(facts.get("ad_recommendations", {}).get("freshness_rate_7d", 0.0)),
         "top_skills": [f"{s} ({c} postings)" for s, c in facts.get("top_skills", [])[:5]],
         "hiring_outlook": facts["hiring_outlook_value"],
@@ -320,15 +396,17 @@ def template_insight_texts(fmt: dict) -> dict[str, str]:
     """Plain wording per insight key, built from the formatted facts. Used
     for the no-LLM fallback and to fill any key the model skipped."""
     skills = ", ".join(s.split(" (")[0] for s in fmt["top_skills"][:3]) or "none identified"
+    age = (f"the median posting is {fmt['median_posting_age']} old"
+           if fmt["median_posting_age"] != "not available" else "posting dates are not available")
     return {
         "demand_volume": (
             f"{fmt['postings_analysed']} relevant postings were analysed out of {fmt['open_jobs']} open jobs "
-            f"matching the search; the median posting is {fmt['median_posting_age']} old and "
+            f"matching the search; {age} and "
             f"{fmt['posted_last_7_days']} were posted in the last 7 days."
         ),
         "compensation": (
             f"Only {fmt['pay_disclosure']} of postings disclose real pay ({fmt['salaried_postings']} postings). "
-            f"Among them the median is {fmt['median_salary']} and the middle 50% earn {fmt['salary_band']}."
+            f"Among them the median is {fmt['median_salary']} and the interquartile range spans {fmt['salary_band']}."
             if fmt["median_salary"] != "not available"
             else "No analysed posting disclosed a real, non-predicted salary, so no pay range can be given."
         ),
@@ -354,10 +432,10 @@ def insight_support(facts: dict, postings: list[dict], skills: dict[str, list[st
     pay_posts = [p for p in salaried if p["_annual_mid"] in kept_values]
 
     # Skills: postings mentioning at least one of the top 3 skills.
-    top3 = {s for s, _ in facts.get("top_skills", [])[:3]}
+    top3 = {s.casefold() for s, _ in facts.get("top_skills", [])[:3]}
     skill_posts = [
         p for p in postings
-        if top3 & {merge_skill_aliases(s) for s in skills.get(p["id"], []) if s.strip()}
+        if top3 & {merge_skill_aliases(s).casefold() for s in skills.get(p["id"], []) if s.strip()}
     ]
 
     # Employers: the top employer's own postings are the evidence; the claim
@@ -431,9 +509,20 @@ def allowed_numbers_from_facts(facts: dict) -> set[float]:
     return allowed
 
 
+def _strip_fact_labels(text: str, facts: dict) -> str:
+    """Remove verbatim skill names and employer names (e.g. 'Java 17',
+    'Company 12', '401k') before scanning prose for statistical numbers, so
+    version digits inside real entity names do not trigger false rejections."""
+    cleaned = text
+    labels = [s for s, _ in facts.get("top_skills", [])] + [e for e, _ in facts.get("top_employers", [])]
+    for label in sorted((lb for lb in labels if lb), key=len, reverse=True):
+        cleaned = re.sub(re.escape(str(label)), " ", cleaned, flags=re.IGNORECASE)
+    return cleaned
+
+
 def text_has_unauthorised_numbers(text: str, facts: dict) -> bool:
     allowed = allowed_numbers_from_facts(facts)
-    found = extract_numbers(text)
+    found = extract_numbers(_strip_fact_labels(text, facts))
     suspicious = set()
     for n in found:
         value = float(n)

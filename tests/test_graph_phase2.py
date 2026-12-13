@@ -237,3 +237,121 @@ def test_tool_artifact_separated_from_llm_visible_content(monkeypatch):
     assert artifact["total_count"] == 4321
     assert artifact["postings"][0]["id"] == "123"
     assert artifact["postings"][0]["salary_is_predicted"] is False
+
+
+def test_total_adzuna_outage_raises_redacted_error_instead_of_fake_favourable_brief(monkeypatch):
+    """H1 + H2: if every Adzuna tool call fails and 0 postings are gathered,
+    fetch_postings must raise a secret-redacted RuntimeError rather than
+    fabricating a 'Favourable' brief."""
+    import pytest
+    from langchain_core.messages import AIMessage
+
+    class FailingAdzunaTool:
+        def invoke(self, tool_call):
+            raise RuntimeError(
+                "ConnectionError on https://api.adzuna.com/v1/api/jobs/in/search/1"
+                "?app_id=FAKEID_123&app_key=FAKEKEY_999"
+            )
+
+    llm = ScriptedStructuredLLM()
+    llm.queue(ClarifyingQuestions, [ClarifyingQuestions(is_clear=True, questions=[])])
+    llm.queue_tool_responses([
+        AIMessage(content="", tool_calls=[{
+            "name": "adzuna_search",
+            "args": {"title": "Data Analyst", "country_code": "../../evil"},
+            "id": "call_1",
+            "type": "tool_call",
+        }]),
+    ])
+    monkeypatch.setattr(config_module, "get_llm", lambda *a, **k: llm)
+    monkeypatch.setattr("src.tools.adzuna_search", FailingAdzunaTool())
+
+    app = build_graph()
+    with pytest.raises(RuntimeError, match="Jobs API unavailable") as exc_info:
+        app.invoke(
+            {"raw_request": "Data Analyst, Bangalore", "request": {"role": "Data Analyst", "location": "Bangalore"}},
+            config=_thread_config(),
+        )
+    assert "FAKEKEY_999" not in str(exc_info.value)
+    assert "FAKEID_123" not in str(exc_info.value)
+
+
+def test_broaden_search_adds_synonyms_widens_region_and_dedupes_across_rounds(monkeypatch):
+    """H6 + M6 + M8 + M10: retry 1 drops seniority and adds RoleSynonyms; retry 2
+    widens 'Austin, Texas' to 'Texas' (not 'Austin') and doubles max_days_old;
+    cross-round reposts with new IDs collapse; tool country_code is clamped;
+    and brief.md formats run_notes without raw Python list brackets."""
+    from langchain_core.messages import AIMessage
+
+    from src.render import brief_to_markdown
+    from src.schemas import PostingExtraction, RoleSynonyms
+
+    seen_calls: list[dict] = []
+    round_counter = {"n": 0}
+
+    class RecordingTool:
+        def invoke(self, tool_call):
+            seen_calls.append(dict(tool_call["args"]))
+            round_counter["n"] += 1
+            r = round_counter["n"]
+            # Round 1 returns p0..p3; Round 2 returns a repost of p0 under new ID 'repost_p0'
+            if r == 1:
+                batch = [make_posting(i, company=f"AustinCo {i}") for i in range(4)]
+            elif r == 2:
+                dup = make_posting(0, company="AustinCo 0")
+                dup["id"] = "repost_p0"
+                dup["url"] = "https://example.com/repost_0"
+                batch = [dup, make_posting(4, company="AustinCo 4")]
+            else:
+                batch = [make_posting(5, company="AustinCo 5")]
+            from tests.conftest import FakeToolMessage
+            return FakeToolMessage(content="ok", artifact={"postings": batch, "total_count": 25})
+
+    llm = ScriptedStructuredLLM()
+    llm.queue(ClarifyingQuestions, [ClarifyingQuestions(is_clear=True, questions=[])])
+    llm.queue(RoleSynonyms, [RoleSynonyms(synonyms=["Quantitative Researcher", "Risk Modeller"])])
+    llm.queue(PostingExtractionBatch, [
+        PostingExtractionBatch(extractions=[PostingExtraction(posting_id=f"p{i}", is_relevant=True, skills=["Python", "SQL"]) for i in range(4)]),
+        PostingExtractionBatch(extractions=[PostingExtraction(posting_id="p4", is_relevant=True, skills=["Python", "SQL"])]),
+        PostingExtractionBatch(extractions=[PostingExtraction(posting_id="p5", is_relevant=True, skills=["Python", "SQL"])]),
+    ])
+    llm.queue(BriefWording, [BriefWording(
+        summary="Thin niche sample of 6 postings in Austin, Texas.",
+        insights=[InsightWording(key="demand_volume", text="6 relevant postings analysed out of 25 open jobs.")],
+        recommended_job_title="Quant Analyst",
+        recommended_salary_band="n/a",
+        recommended_top_skills=["Python", "SQL"],
+        hiring_outlook_reason="ignored",
+    )])
+    for _ in range(3):
+        llm.queue_tool_responses([
+            AIMessage(content="", tool_calls=[{
+                "name": "adzuna_search",
+                "args": {"country_code": "zz"},  # invalid code -> must clamp to 'us'
+                "id": "call_1",
+                "type": "tool_call",
+            }]),
+        ])
+
+    monkeypatch.setattr(config_module, "get_llm", lambda *a, **k: llm)
+    monkeypatch.setattr("src.tools.adzuna_search", RecordingTool())
+
+    app = build_graph()
+    result = app.invoke(
+        {
+            "raw_request": "Senior Quant Analyst, Austin, Texas",
+            "request": {"role": "Quant Analyst", "location": "Austin, Texas", "seniority": "Senior", "remote": True},
+        },
+        config=_thread_config(),
+    )
+
+    assert len(result["postings"]) == 6  # repost_p0 collapsed across rounds!
+    assert result["search_plan"]["location_query"] == "Texas"
+    assert result["search_plan"]["max_days_old"] == 120
+    assert "Quantitative Researcher" in result["search_plan"]["title_variants"]
+    assert all(c["country_code"] == "us" for c in seen_calls)
+    assert result["brief"]["hiring_outlook"]["value"] == "Hard to fill"
+    assert result["run_notes"]["llm_calls"] >= 6
+
+    md = brief_to_markdown(result["brief"], result["request"])
+    assert "['" not in md  # no raw Python list reprs in client Markdown

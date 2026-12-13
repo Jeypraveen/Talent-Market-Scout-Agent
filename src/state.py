@@ -90,8 +90,7 @@ class Brief(TypedDict):
 
 
 class AgentState(TypedDict, total=False):
-    """Full graph state. Every field is written by exactly one stage of the
-    pipeline; see the node docstrings in nodes.py for who writes what."""
+    """Full graph state threaded through every node in the pipeline."""
 
     # --- intake ---
     raw_request: str  # the user's original free-text ask, kept for the record
@@ -103,7 +102,6 @@ class AgentState(TypedDict, total=False):
     clarify_rounds: int  # bumped by validate_answers; capped at 2 (see graph.py)
 
     # --- plan + fetch (Step 3) ---
-    approve_plan: bool  # config flag; when True, plan_search pauses for review
     search_plan: SearchPlan
     plan_approved: bool  # written by the (optional) second pause
     postings: Annotated[list[JobPosting], operator.add]  # fetch appends batches, already relevance-filtered
@@ -119,4 +117,3 @@ class AgentState(TypedDict, total=False):
 
     # --- bookkeeping ---
     run_notes: RunNotes
-    thread_id: str

@@ -61,6 +61,14 @@ class PostingExtractionBatch(BaseModel):
     extractions: list[PostingExtraction]
 
 
+class RoleSynonyms(BaseModel):
+    """Output of broaden_search retry 1: 2-4 alternative job titles for an unseen role."""
+    synonyms: list[str] = Field(
+        default_factory=list,
+        description="2-4 closely related job title synonyms for searching a jobs board",
+    )
+
+
 class InsightWording(BaseModel):
     """One insight's text only — confidence/n_postings/evidence are stamped
     on afterwards from the facts JSON, never trusted from the LLM."""
