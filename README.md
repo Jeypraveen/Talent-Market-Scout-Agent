@@ -338,7 +338,25 @@ Both directories under [`samples/`](samples/) contain unedited live outputs from
 | **Top Skills Extracted** | `SQL`, `AI`, `reporting`, `data analytics` | `AI`, `Elasticsearch`, `cloud-native`, `C++`, `Java` |
 | **Hiring Outlook** | `Competitive` | `Competitive` |
 
-### Excerpt (`samples/ambiguous_run/brief.md`)
+### Sample Output Views (`samples/clear_run`: Data Analyst, Bangalore)
+
+#### 1. Headline Metrics, Executive Summary, and Hiring Outlook
+
+![Sample Output: Headline KPIs, Summary, and Hiring Outlook](docs/images/brief.png)
+
+#### 2. Evidence-Backed Insights with Confidence Tags and Posting Sources
+
+![Sample Output: Confidence-Tagged Insights and Traceable Source Links](docs/images/brief_insights.png)
+
+#### 3. Campaign Recommendations and Compensation & Skills Tables
+
+![Sample Output: Recommendations, Salary Percentiles, and Skills Table](docs/images/brief_tables.png)
+
+#### 4. Top Skills Demand Chart, Run Notes, and JSON / Markdown Exports
+
+![Sample Output: Top Skills Bar Chart, Run Notes, and Export Actions](docs/images/brief_chart.png)
+
+### Markdown Excerpt (`samples/ambiguous_run/brief.md`)
 
 ```markdown
 # Talent Market Brief: Software Engineer - Austin, Texas

@@ -5,6 +5,16 @@ Both sample directories contain unedited live runs executed against Google Gemin
 - `clear_run/` (`"Data Analyst"`, `"Bangalore"`): passes straight through without pausing (66 relevant postings out of 292 open jobs, median `INR 1,100,000 per year`, IQR `INR 925,000 - 1,525,000 per year` across 8 salaried postings).
 - `ambiguous_run/` (`"Engineer"`, `"Texas"`): pauses at `interrupt()` with two clarifying questions (engineering discipline and Texas city/metro), resumes on the same `thread_id` with `"Software engineer"` and `"Austin, Texas"`, updates `request` to `"Software Engineer"` in `"Austin, Texas"`, and analyses 87 relevant Austin postings out of 1,573 open jobs (median `USD 162,350 per year`, IQR `USD 123,909 - 181,787 per year` across 20 salaried postings, led by Elastic).
 
+## Visual Sample Preview (`clear_run`: Data Analyst, Bangalore)
+
+![Sample Output: Headline KPIs and Summary](../docs/images/brief.png)
+
+![Sample Output: Confidence-Tagged Insights](../docs/images/brief_insights.png)
+
+![Sample Output: Recommendations and Breakdown Tables](../docs/images/brief_tables.png)
+
+![Sample Output: Top Skills Demand Chart and Exports](../docs/images/brief_chart.png)
+
 ## Regenerating Sample Runs
 
 ```bash
