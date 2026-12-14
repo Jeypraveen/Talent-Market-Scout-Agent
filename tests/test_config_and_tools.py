@@ -113,7 +113,8 @@ def test_get_llm_auto_fallback_to_groq_when_gemini_quota_exhausted(monkeypatch):
     assert captured["base_url"] == "https://api.groq.com/openai/v1"
     assert captured["api_key"] == "gsk-test-key"
     assert captured["model"] == "openai/gpt-oss-120b"
-    assert captured["max_retries"] == 3
+    assert captured["max_retries"] == 4
+    assert captured["timeout"] == 30
 
     class ExhaustedGemini:
         def invoke(self, prompt):
@@ -277,18 +278,30 @@ def test_adzuna_connection_error_never_leaks_app_key(monkeypatch):
 
 
 def test_expanded_location_map_and_cross_country_collision_guards():
-    """H7: newly added cities & US state codes resolve properly, while cities in
-    unsupported countries ('Hyderabad, Pakistan', 'Tbilisi, Georgia') return None."""
+    """H4 + H7: tier-2 Indian cities, Canadian provinces ('London, Ontario',
+    'Waterloo, ON'), and US state codes resolve properly; unsupported countries
+    ('San Jose, Costa Rica', 'Hyderabad, Pakistan') return None; query_location
+    strips trailing country names for Adzuna's `where` parameter."""
+    from src.config import query_location
+
     assert map_location_to_country("Jaipur") == "in"
-    assert map_location_to_country("Coimbatore") == "in"
+    assert map_location_to_country("Mangalore") == "in"
+    assert map_location_to_country("Nashik") == "in"
+    assert map_location_to_country("Trichy") == "in"
+    assert map_location_to_country("London, Ontario") == "ca"
+    assert map_location_to_country("Waterloo, ON") == "ca"
     assert map_location_to_country("Leeds") == "gb"
     assert map_location_to_country("Cambridge") == "gb"
     assert map_location_to_country("Cambridge, MA") == "us"
     assert map_location_to_country("Portland, ME") == "us"
     assert map_location_to_country("NYC") == "us"
+    assert map_location_to_country("San Jose, Costa Rica") is None
     assert map_location_to_country("Hyderabad, Pakistan") is None
     assert map_location_to_country("Tbilisi, Georgia") is None
     assert map_location_to_country("Dublin, Ireland") is None
+    assert query_location("Trichy, India") == "Trichy"
+    assert query_location("Austin, Texas, USA") == "Austin, Texas"
+    assert query_location("India") == ""
 
 
 def test_corrupt_persisted_store_file_does_not_crash(monkeypatch, tmp_path):

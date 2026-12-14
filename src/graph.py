@@ -70,13 +70,13 @@ def build_graph(checkpointer=None, store=None):
     )
     graph.add_edge("review_plan", "fetch_postings")
 
-    # Routing decision #2: Enough (relevant) postings? Returns either the
-    # string "broaden_search" or a list of Send(...) targeting
-    # "analyse_batch" directly — only the plain-string branch needs a
-    # path_map entry.
+    # Routing decision #2: Enough (relevant) postings? Returns either
+    # "broaden_search" or a list of Send("analyse_batch", ...) payloads.
+    # Listing both targets in path_map ensures app.get_graph().draw_mermaid()
+    # renders the full downstream graph statically with zero manual patching.
     graph.add_conditional_edges(
         "fetch_postings", evaluate_enough,
-        {"broaden_search": "broaden_search"},
+        ["broaden_search", "analyse_batch"],
     )
     graph.add_edge("broaden_search", "fetch_postings")
 

@@ -1,117 +1,113 @@
 {
-  "summary": "The Bangalore market for Data Analyst roles is Competitive, featuring 292 open jobs across 66 postings analysed. Recent recruitment activity is healthy, with 28.8% of roles posted in the last 7 days and a median posting age of 17.5 days. Compensation benchmarks indicate a median salary of INR 1,100,000 per year, supported by demand for core competencies like Reporting and SQL.",
+  "summary": "43 relevant postings analysed out of 292 open market matches. The median salary is INR 1,100,000 per year with an interquartile range of INR 900,000 - INR 1,450,000 per year. Hiring outlook is favourable.",
   "insights": [
     {
       "key": "demand_volume",
-      "text": "The market shows 292 open jobs across 66 postings analysed, with 28.8% posted in the last 7 days and a median posting age of 17.5 days.",
+      "text": "43 postings were analysed, with a median posting age of 24 days.",
       "confidence": "High",
-      "n_postings": 66,
+      "n_postings": 43,
       "evidence_ids": [
         "6000805333",
         "6000805227",
-        "6000804540",
         "5997996462",
-        "5996926719"
+        "5996767200",
+        "5996252513"
       ],
       "evidence_urls": [
         "https://www.adzuna.in/details/6000805333",
         "https://www.adzuna.in/details/6000805227",
-        "https://www.adzuna.in/details/6000804540",
         "https://www.adzuna.in/details/5997996462",
-        "https://www.adzuna.in/details/5996926719"
+        "https://www.adzuna.in/details/5996767200",
+        "https://www.adzuna.in/details/5996252513"
       ]
     },
     {
       "key": "compensation",
-      "text": "With pay disclosure at 12.1% across 8 salaried postings, the median salary stands at INR 1,100,000 per year within a salary band of INR 925,000 - INR 1,525,000 per year.",
+      "text": "Based on 7 salaried postings, the median salary is INR 1,100,000 per year and the salary band spans INR 900,000 - INR 1,450,000 per year.",
       "confidence": "Low",
-      "n_postings": 8,
+      "n_postings": 7,
       "evidence_ids": [
         "5997996462",
-        "5993596793",
         "5987233012",
         "5967974292",
-        "5964494066"
+        "5964494066",
+        "5963084588"
       ],
       "evidence_urls": [
         "https://www.adzuna.in/details/5997996462",
-        "https://www.adzuna.in/details/5993596793",
         "https://www.adzuna.in/details/5987233012",
         "https://www.adzuna.in/details/5967974292",
-        "https://www.adzuna.in/details/5964494066"
+        "https://www.adzuna.in/details/5964494066",
+        "https://www.adzuna.in/details/5963084588"
       ]
     },
     {
       "key": "skills",
-      "text": "Reporting leads skill requirements appearing in 9 postings, followed by SQL, Data Analytics, and AI in 6 postings each, alongside automation in 3 postings.",
-      "confidence": "Medium",
-      "n_postings": 19,
+      "text": "The top skills are SQL (7 postings) followed by Python (2 postings).",
+      "confidence": "Low",
+      "n_postings": 7,
       "evidence_ids": [
+        "6000805227",
         "5996767200",
-        "5996255177",
-        "5993356835",
-        "5992075787",
-        "5988869393"
+        "5983734064",
+        "5957706366",
+        "5955041425"
       ],
       "evidence_urls": [
+        "https://www.adzuna.in/details/6000805227",
         "https://www.adzuna.in/details/5996767200",
-        "https://www.adzuna.in/details/5996255177",
-        "https://www.adzuna.in/details/5993356835",
-        "https://www.adzuna.in/details/5992075787",
-        "https://www.adzuna.in/details/5988869393"
+        "https://www.adzuna.in/details/5983734064",
+        "https://www.adzuna.in/details/5957706366",
+        "https://www.adzuna.in/details/5955041425"
       ]
     },
     {
       "key": "employers",
-      "text": "Hiring remains distributed, with top employer Eurofins GSC IT DC accounting for 3 postings and a 4.5% share.",
+      "text": "Eurofins GSC IT DC accounts for 2 postings, representing 4.7% of the sample.",
       "confidence": "High",
-      "n_postings": 66,
+      "n_postings": 43,
       "evidence_ids": [
         "5988869393",
-        "5988869388",
-        "5969568911"
+        "5988869388"
       ],
       "evidence_urls": [
         "https://www.adzuna.in/details/5988869393",
-        "https://www.adzuna.in/details/5988869388",
-        "https://www.adzuna.in/details/5969568911"
+        "https://www.adzuna.in/details/5988869388"
       ]
     }
   ],
   "recommendations": {
     "job_title": "Data Analyst",
-    "salary_band": "INR 925,000 - INR 1,525,000 per year",
+    "salary_band": "INR 900,000 - INR 1,450,000 per year",
     "top_skills": [
-      "Reporting",
-      "AI",
-      "Data Analytics",
       "SQL",
-      "Analytics"
+      "Python"
     ]
   },
   "hiring_outlook": {
-    "value": "Competitive",
-    "reason": "Rated Competitive based on 66 relevant postings and only 12.1% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data."
+    "value": "Favourable",
+    "reason": "Rated Favourable based on only 16.3% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data."
   },
   "run_notes": {
     "questions_asked": [],
     "answers_given": [],
-    "postings_analysed": 66,
+    "postings_analysed": 43,
     "open_jobs_count": 292,
     "assumptions": [
-      "Search window covered postings up to 60 days old in Adzuna (IN)."
+      "Search window covered postings up to 60 days old in Adzuna (IN).",
+      "14 of 43 analysed postings contained extractable candidate skills in their snippet."
     ],
     "retries_used": 0,
     "clarify_rounds_used": 0,
-    "llm_calls": 4,
-    "llm_tokens": 0,
+    "llm_calls": 6,
+    "llm_tokens": 15474,
     "broadened": false
   },
   "ad_recommendations": {
     "top_title_phrasings": [
       [
         "data analyst",
-        15
+        9
       ],
       [
         "senior data analyst",
@@ -122,8 +118,8 @@
         2
       ]
     ],
-    "freshness_rate_7d": 0.288,
-    "employer_concentration": 0.045,
-    "pay_disclosure_share": 0.121
+    "freshness_rate_7d": 0.163,
+    "employer_concentration": 0.047,
+    "pay_disclosure_share": 0.163
   }
 }

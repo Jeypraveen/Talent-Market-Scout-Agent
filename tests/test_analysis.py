@@ -59,10 +59,10 @@ def test_confidence_tag_thresholds():
 
 
 def test_hiring_outlook_rule_based_proxy():
-    assert a.hiring_outlook_value(n_postings=60, top_employer_share=0.5, pay_disclosure_rate=0.1, median_days_old=3) == "Hard to fill"
-    assert a.hiring_outlook_value(n_postings=10, top_employer_share=0.05, pay_disclosure_rate=0.8, median_days_old=30) == "Favourable"
-    # volume flag (n>=50) + concentration flag (share>=0.3) = score 2 -> Competitive
-    assert a.hiring_outlook_value(n_postings=60, top_employer_share=0.35, pay_disclosure_rate=0.8, median_days_old=30) == "Competitive"
+    assert a.hiring_outlook_value(n_postings=60, top_employer_share=0.5, pay_disclosure_rate=0.1, median_days_old=3, open_jobs_count=600) == "Hard to fill"
+    assert a.hiring_outlook_value(n_postings=10, top_employer_share=0.05, pay_disclosure_rate=0.8, median_days_old=30, open_jobs_count=100) == "Favourable"
+    # market volume flag (open_jobs>=500) + concentration flag (share>=0.3) = score 2 -> Competitive
+    assert a.hiring_outlook_value(n_postings=60, top_employer_share=0.35, pay_disclosure_rate=0.8, median_days_old=30, open_jobs_count=600) == "Competitive"
 
 
 def test_build_facts_reports_open_jobs_vs_postings_analysed_separately():
@@ -234,13 +234,17 @@ def test_thin_or_zero_postings_outlook_is_hard_to_fill_and_reason_is_determinist
          "salary_period": "annual", "salary_is_predicted": False}
         for i in range(60)
     ]
-    facts = a.build_facts(postings, {f"p{i}": ["Python", "SQL"] for i in range(60)}, open_jobs_count=400)
+    facts = a.build_facts(postings, {f"p{i}": ["Python", "SQL"] for i in range(60)}, open_jobs_count=600)
     fmt = a.format_facts(facts, "USD")
     reason = a.outlook_reason(facts, fmt)
-    assert "60 relevant postings" in reason
+    assert "600 open market matches" in reason
     assert "disclosing pay" in reason
     assert "demand-side proxy" in reason
     assert fmt["salary_band"] == "USD 160,000 - USD 160,000 per year"
+
+    zero_facts = a.build_facts([], {}, open_jobs_count=0)
+    zero_reason = a.outlook_reason(zero_facts, a.format_facts(zero_facts, "INR"))
+    assert "NOT ASSESSED" in zero_reason
 
 
 def test_number_guard_allows_digits_inside_known_skill_and_employer_names():
@@ -257,3 +261,18 @@ def test_number_guard_allows_digits_inside_known_skill_and_employer_names():
     facts = a.build_facts(postings, {"1": ["Java 17"], "2": ["Java 17"]}, open_jobs_count=25)
     assert not a.text_has_unauthorised_numbers("System76 leads hiring for Java 17 across 2 postings.", facts)
     assert a.text_has_unauthorised_numbers("System76 leads hiring for Java 17 across 999 postings.", facts)
+    # M5: currency-labelled non-salary numbers ('USD 25') and magnitude shorthands ('1.6 million') are rejected
+    assert a.text_has_unauthorised_numbers("Median pay is USD 25 per year.", facts)
+    assert a.text_has_unauthorised_numbers("Compensation reaches 1.6 million annually.", facts)
+
+
+def test_dedupe_collapses_same_company_title_and_description_across_locations():
+    """M8: duplicate postings from the same employer with identical title and
+    description snippet across different borough strings collapse cleanly."""
+    postings = [
+        {"id": "10", "title": "Business Analyst", "company": "Planview", "location": "Bangalore North", "description": "Own KPI dashboards and SQL pipelines."},
+        {"id": "11", "title": "Business Analyst", "company": "Planview", "location": "Bengaluru Urban", "description": "Own KPI dashboards and SQL pipelines."},
+        {"id": "12", "title": "Senior Business Analyst", "company": "Planview", "location": "Bengaluru Urban", "description": "Own KPI dashboards and SQL pipelines."},
+    ]
+    deduped = a.dedupe_postings(postings)
+    assert [p["id"] for p in deduped] == ["10", "12"]

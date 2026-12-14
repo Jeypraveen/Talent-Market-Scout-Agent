@@ -86,7 +86,7 @@ class ScriptedStructuredLLM:
     def bind_tools(self, tools):
         return _BoundToolsLLM(self)
 
-    def with_structured_output(self, schema):
+    def with_structured_output(self, schema, **kwargs):
         self._bound_schema_name = schema.__name__
         return _BoundStructuredLLM(self, schema.__name__)
 

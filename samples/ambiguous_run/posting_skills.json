@@ -1,247 +1,116 @@
 {
-  "5996272974": [
-    "AI",
-    "cloud-native",
-    "Infrastructure"
-  ],
-  "5996272946": [
-    "AI",
-    "cloud-native"
-  ],
   "5975947797": [
-    "TypeScript",
-    "Full-Stack"
-  ],
-  "5994772344": [],
-  "5996233668": [],
-  "5994422570": [
-    "Algorithms",
-    "Data Structure"
+    "TypeScript"
   ],
   "5996234281": [
     "Java"
   ],
-  "5994772126": [],
-  "5988225894": [
-    "dbt"
-  ],
   "5989975507": [
-    "Wireless"
-  ],
-  "5993735106": [
-    "Wireless"
-  ],
-  "5989978241": [
-    "C",
     "C++",
     "Python",
-    "Linux",
-    "Wireless",
-    "Layer 1 (PHY)",
-    "Layer 2 (MAC/RLC/PDCP)"
+    "4G LTE",
+    "5G NR",
+    "3GPP",
+    "Linux"
   ],
-  "5989973342": [
-    "OCI",
-    "Oracle Cloud Infrastructure",
-    "Logging",
-    "Monitoring"
+  "5993735106": [
+    "C++",
+    "Python",
+    "4G LTE",
+    "5G NR",
+    "Linux"
   ],
-  "5973283151": [
-    "Oracle Cloud Infrastructure",
-    "OCI",
-    "Distributed Systems"
-  ],
-  "5993502432": [
-    "Elasticsearch",
-    "Lucene"
-  ],
-  "5983861164": [
-    "Ruby",
-    "SaaS"
-  ],
-  "5983862005": [
-    "AI"
-  ],
-  "5993502929": [
-    "Elasticsearch",
-    "Lucene"
-  ],
-  "5983861431": [
-    "Infrastructure as Code",
-    "FedRAMP"
-  ],
-  "5993502952": [
-    "Elasticsearch"
-  ],
-  "5993502930": [
-    "Elasticsearch"
-  ],
-  "5993502129": [
-    "Elasticsearch"
-  ],
-  "5993502878": [
-    "Elasticsearch"
+  "5989978241": [
+    "C++",
+    "Python",
+    "Linux"
   ],
   "5988076392": [
     "C++",
-    "HFT"
+    "Machine Learning",
+    "High Frequency Trading"
   ],
   "5998555187": [
-    "cloud-native"
+    "Google Cloud Platform"
   ],
   "5963697715": [
-    "C",
     "C++",
-    "5G"
+    "C",
+    "Python",
+    "Linux",
+    "3GPP",
+    "PHY",
+    "MAC",
+    "RLC"
   ],
   "5993502239": [],
   "6000390924": [
     "Oracle Cloud Infrastructure"
   ],
   "5991300544": [
-    "Java",
-    "API Security"
+    "Java"
   ],
   "5951288642": [
-    "Identity & Access Management",
-    "CIAM"
+    "Identity & Access Management"
   ],
   "5929536486": [
     "Java",
-    "Oracle Cloud Infrastructure",
-    "OCI"
+    "Oracle Cloud Infrastructure"
   ],
   "5990067081": [
-    "NetSuite",
-    "ERP"
+    "NetSuite"
   ],
   "5993502454": [
-    "Elasticsearch"
+    "Elastic Search"
   ],
   "5993502328": [
-    "Elasticsearch"
+    "Elastic Search",
+    "IAM"
   ],
   "5993502250": [
-    "Elasticsearch"
+    "Elastic Search",
+    "Serverless"
   ],
   "5993502921": [
-    "Elasticsearch"
+    "Elastic Search",
+    "Billing"
   ],
   "5993502915": [
-    "Elasticsearch"
+    "Elastic Search",
+    "Storage Engine"
   ],
   "5963355421": [],
-  "5989004465": [],
-  "5964988857": [
-    "Generative AI",
-    "Predictive AI",
-    "Agents",
-    "SLMs"
+  "5959294254": [],
+  "5989004465": [
+    "React"
   ],
+  "5964988857": [],
   "5989972318": [
-    "Full Stack",
-    "AI",
-    "Large Language Models"
+    "Java",
+    "React",
+    "LLM",
+    "APIs",
+    "AI frameworks"
   ],
   "5998545109": [
     "Java",
     "Google Cloud Platform"
   ],
   "5960432083": [
-    "5G",
+    "C++",
     "C",
-    "C++"
+    "Python",
+    "Linux",
+    "5G",
+    "4G LTE",
+    "3GPP"
   ],
   "5993502319": [
     "CI/CD",
-    "Elasticsearch"
+    "Elastic Search"
   ],
-  "5980531765": [
-    "AI",
-    "Distributed Processing"
-  ],
-  "5999307225": [
-    "cloud-native"
-  ],
-  "5966895741": [
-    "AI"
-  ],
-  "5998097841": [
-    "cloud-native"
-  ],
-  "5991316867": [],
-  "5968756436": [],
-  "5949042816": [
-    "machine learning"
-  ],
-  "5992379691": [],
-  "5992379177": [
-    "API integrations"
-  ],
-  "5944652716": [],
-  "5962559172": [],
-  "5967861420": [],
-  "5952603046": [],
-  "5954127132": [],
-  "5978737827": [
-    "firmware"
-  ],
-  "6001194900": [],
-  "5969760563": [
-    "Robotics"
-  ],
-  "5936346002": [
-    "cloud"
-  ],
-  "5980479700": [
-    "AI"
-  ],
-  "5995633171": [
-    "AI"
-  ],
-  "5953877856": [],
-  "5962938146": [],
-  "5962854223": [],
-  "5936556819": [],
-  "5989355920": [
-    "AI"
-  ],
-  "5969231065": [
-    "Android",
-    "Linux"
-  ],
-  "5998967840": [
-    "C++"
-  ],
-  "5946041881": [],
-  "5955250066": [],
-  "5962828147": [],
-  "6001439415": [
-    "SaaS",
-    "AI"
-  ],
-  "5945546553": [
-    "SaaS"
-  ],
-  "5982311045": [
-    "AI"
-  ],
-  "5938103408": [],
-  "5961533360": [
-    "deep learning",
-    "analytics",
-    "IoT"
-  ],
-  "5955114647": [],
-  "5971788515": [],
-  "5992263036": [],
-  "5964287802": [
-    "cloud"
-  ],
-  "5999600918": [],
-  "5946669114": [
-    "AI"
-  ],
-  "5945437176": [],
-  "5933014501": []
+  "5980531765": [],
+  "5999307225": [],
+  "5966895741": [],
+  "5998097841": []
 }

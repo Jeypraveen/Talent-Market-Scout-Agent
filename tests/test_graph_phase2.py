@@ -311,7 +311,10 @@ def test_broaden_search_adds_synonyms_widens_region_and_dedupes_across_rounds(mo
     llm.queue(ClarifyingQuestions, [ClarifyingQuestions(is_clear=True, questions=[])])
     llm.queue(RoleSynonyms, [RoleSynonyms(synonyms=["Quantitative Researcher", "Risk Modeller"])])
     llm.queue(PostingExtractionBatch, [
-        PostingExtractionBatch(extractions=[PostingExtraction(posting_id=f"p{i}", is_relevant=True, skills=["Python", "SQL"]) for i in range(4)]),
+        PostingExtractionBatch(extractions=[
+            *[PostingExtraction(posting_id=f"p{i}", is_relevant=True, skills=["Python", "SQL"]) for i in range(4)],
+            PostingExtraction(posting_id="hallucinated_999", is_relevant=True, skills=["COBOL"]),
+        ]),
         PostingExtractionBatch(extractions=[PostingExtraction(posting_id="p4", is_relevant=True, skills=["Python", "SQL"])]),
         PostingExtractionBatch(extractions=[PostingExtraction(posting_id="p5", is_relevant=True, skills=["Python", "SQL"])]),
     ])
@@ -351,6 +354,9 @@ def test_broaden_search_adds_synonyms_widens_region_and_dedupes_across_rounds(mo
     assert "Quantitative Researcher" in result["search_plan"]["title_variants"]
     assert all(c["country_code"] == "us" for c in seen_calls)
     assert result["brief"]["hiring_outlook"]["value"] == "Hard to fill"
+    assert result["brief"]["summary"].startswith("Caution: too few local postings")
+    assert "hallucinated_999" not in result["posting_skills"]
+    assert "COBOL" not in str(result["merged_analysis"]["top_skills"])
     assert result["run_notes"]["llm_calls"] >= 6
 
     md = brief_to_markdown(result["brief"], result["request"])

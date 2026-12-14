@@ -1,25 +1,22 @@
 {
-  "as_of_utc": "2026-12-12T11:47:20+00:00",
-  "n_postings": 87,
+  "as_of_utc": "2026-12-14T12:20:02.582496+00:00",
+  "n_postings": 31,
+  "n_postings_with_skills": 23,
   "open_jobs_count": 1573,
-  "median_salary": 162350.0,
-  "q1_salary": 123909.25,
-  "q3_salary": 181787.25,
-  "n_salaried_non_predicted": 20,
-  "n_salary_predicted": 67,
+  "median_salary": 123909.25,
+  "q1_salary": 112818.5,
+  "q3_salary": 135000.0,
+  "n_salaried_non_predicted": 2,
+  "n_salary_predicted": 29,
   "n_salary_outliers_excluded": 0,
-  "pay_disclosure_rate": 0.23,
+  "pay_disclosure_rate": 0.065,
   "top_employers": [
     [
       "Elastic",
-      12
+      6
     ],
     [
       "Oracle Corporation",
-      5
-    ],
-    [
-      "Procore",
       3
     ],
     [
@@ -27,51 +24,51 @@
       2
     ],
     [
-      "Care.com",
+      "Charles Schwab",
+      2
+    ],
+    [
+      "Emerson",
       2
     ]
   ],
-  "top_employer_share": 0.138,
+  "top_employer_share": 0.194,
   "median_days_old": 9,
   "top_skills": [
     [
-      "AI",
-      12
-    ],
-    [
       "C++",
-      5
-    ],
-    [
-      "cloud-native",
-      5
+      6
     ],
     [
       "Java",
-      4
-    ],
-    [
-      "C",
-      3
-    ],
-    [
-      "SaaS",
-      3
-    ],
-    [
-      "Wireless",
-      3
-    ],
-    [
-      "5G",
-      2
-    ],
-    [
-      "cloud",
-      2
+      5
     ],
     [
       "Linux",
+      5
+    ],
+    [
+      "Python",
+      5
+    ],
+    [
+      "3GPP",
+      3
+    ],
+    [
+      "4G LTE",
+      3
+    ],
+    [
+      "5G NR",
+      2
+    ],
+    [
+      "C",
+      2
+    ],
+    [
+      "React",
       2
     ]
   ],
@@ -80,19 +77,20 @@
     "top_title_phrasings": [
       [
         "software engineer",
-        17
+        7
       ],
       [
-        "senior software engineer",
-        9
+        "wireless software engineer",
+        3
       ],
       [
-        "staff software engineer",
-        5
+        "java software engineer",
+        1
       ]
     ],
-    "freshness_rate_7d": 0.471,
-    "employer_concentration": 0.138,
-    "pay_disclosure_share": 0.23
-  }
+    "freshness_rate_7d": 0.452,
+    "employer_concentration": 0.194,
+    "pay_disclosure_share": 0.065
+  },
+  "currency": "USD"
 }

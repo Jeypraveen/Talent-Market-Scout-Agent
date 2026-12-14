@@ -3,7 +3,7 @@
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-1E3A5F)
 ![LangGraph 0.6](https://img.shields.io/badge/LangGraph-0.6.11-1D4ED8)
 ![LangChain 0.3](https://img.shields.io/badge/LangChain-0.3.30-0F766E)
-![Offline Tests](https://img.shields.io/badge/Offline_Tests-79_Passing-15803D)
+![Offline Tests](https://img.shields.io/badge/Offline_Tests-81_Passing-15803D)
 ![License: MIT](https://img.shields.io/badge/License-MIT-475569)
 
 A human-in-the-loop LangGraph and LangChain agent that transforms a hiring request into an evidence-backed talent market brief (open job volume, verified non-predicted compensation benchmarks, most-requested skills, and hiring difficulty) computed deterministically from live Adzuna job postings.
@@ -204,7 +204,7 @@ Each insight key (`demand_volume`, `compensation`, `skills`, `employers`) receiv
 
 #### Hiring Outlook Scoring Proxy (`src/analysis.py`)
 
-Because job-board APIs expose demand rather than candidate supply, `hiring_outlook_value` returns `Hard to fill` directly when `n_postings < 10` (thin/scarce market) and otherwise sums four transparent demand indicators (`n_postings >= 50`, `top_employer_share >= 0.30`, `pay_disclosure_rate < 0.30`, `median_days_old <= 7`), while `outlook_reason` generates the causal explanation deterministically in code:
+Because job-board APIs expose demand rather than candidate supply, `hiring_outlook_value` returns `Hard to fill` directly when `n_postings < 10` (with an explicit `"NOT ASSESSED"` placeholder note when `n_postings == 0`) and otherwise sums four transparent demand indicators (`max(open_jobs_count, n_postings) >= 500`, `top_employer_share >= 0.30`, `pay_disclosure_rate < 0.30`, `median_days_old <= 7`), while `outlook_reason` generates the causal explanation deterministically in code:
 
 | Score | Outlook Tier | Interpretation |
 |---|---|---|
@@ -338,19 +338,19 @@ Opens at `http://localhost:8501`. Includes two zero-API sample preview buttons b
 
 ## Live Verified Sample Runs
 
-Both directories under [`samples/`](samples/) contain unedited live outputs from Gemini (`gemini-flash-latest`, with Groq failover) and the Adzuna Jobs API, audited across 42 checks each by `scripts/verify_brief.py`:
+Both directories under [`samples/`](samples/) contain single-run live CLI outputs (`main.py --trace`) executed against Groq (`openai/gpt-oss-120b`) and the Adzuna Jobs API, verified across 42 checks each by `scripts/verify_brief.py`:
 
 | Metric / Execution Detail | [`samples/clear_run/`](samples/clear_run/brief.md) | [`samples/ambiguous_run/`](samples/ambiguous_run/brief.md) |
 |---|---|---|
 | **Initial Request** | `"Data Analyst"`, `"Bangalore"` | `"Engineer"`, `"Texas"` |
 | **HITL Pause Triggered?** | No (0 questions asked) | Yes (2 questions asked; resumed on same `thread_id`) |
 | **Clarified Scope** | `Data Analyst`, `Bangalore` (`in`) | `Software Engineer`, `Austin, Texas` (`us`) |
-| **Adzuna Open Jobs / Analysed** | `292` open / `66` relevant analysed | `1,573` open / `87` relevant analysed |
-| **Non-Predicted Salaried Postings** | `8` disclosed (`12.1%`, `0` predicted) | `20` disclosed (`23.0%`, `67` predicted excluded) |
-| **Median Annual Salary** | `INR 1,100,000 per year` | `USD 162,350 per year` |
-| **Recommended Band (IQR)** | `INR 925,000 - INR 1,525,000 per year` | `USD 123,909 - USD 181,787 per year` |
-| **Top Skills Extracted** | `Reporting`, `AI`, `Data Analytics`, `SQL`, `Analytics` | `AI`, `C++`, `cloud-native`, `Java`, `C` |
-| **Hiring Outlook** | `Competitive` | `Competitive` |
+| **Adzuna Open Jobs / Analysed** | `292` open / `43` relevant analysed | `1,573` open / `31` relevant analysed |
+| **Non-Predicted Salaried Postings** | `7` disclosed (`16.3%`, `0` predicted) | `2` disclosed (`6.5%`, `29` predicted excluded) |
+| **Median Annual Salary** | `INR 1,100,000 per year` | `USD 123,909 per year` |
+| **Recommended Band (IQR)** | `INR 900,000 - INR 1,450,000 per year` | `USD 112,818 - USD 135,000 per year` |
+| **Top Skills Extracted** | `SQL`, `Python` | `C++`, `Java`, `Linux`, `Python`, `3GPP` |
+| **Hiring Outlook** | `Favourable` | `Competitive` |
 
 ### Sample Output Views (`samples/clear_run`: Data Analyst, Bangalore)
 
@@ -376,21 +376,23 @@ Both directories under [`samples/`](samples/) contain unedited live outputs from
 # Talent Market Brief: Software Engineer - Austin, Texas
 
 ## Summary
-The Austin, Texas market for Software Engineer roles demonstrates high hiring demand with 1,573 open jobs and 87 postings analysed. Compensation features a median salary of USD 162,350 per year, with 47.1% of tracked positions opened in the last 7 days. Technical demand is led by AI, cloud-native, and C++ expertise.
+In Austin, Texas, 31 relevant postings were analysed out of 1,573 open market matches. The median salary is USD 123,909 per year with a band of USD 112,818 - USD 135,000 per year, based on 2 salaried postings. The hiring outlook is Competitive.
 
 ## Insights
-- **[High]** Austin exhibits strong hiring activity with 1,573 open jobs and 87 postings analysed, showing rapid turnaround at a median posting age of 9 days. _(based on 87 postings)_
-  - Evidence: [1](https://www.adzuna.com/details/6001439415), [2](https://www.adzuna.com/details/6001194900), [3](https://www.adzuna.com/land/ad/6000390924), [4](https://www.adzuna.com/details/5999600918), [5](https://www.adzuna.com/details/5999307225)
-- **[Medium]** Across 20 salaried postings with a 23.0% pay disclosure rate, the median salary is USD 162,350 per year within a salary band of USD 123,909 - USD 181,787 per year. _(based on 20 postings)_
-  - Evidence: [1](https://www.adzuna.com/land/ad/5996272974), [2](https://www.adzuna.com/land/ad/5996272946), [3](https://www.adzuna.com/land/ad/5994422570), [4](https://www.adzuna.com/details/5989355920), [5](https://www.adzuna.com/details/5989004465)
+- **[High]** 31 relevant postings analysed out of 1,573 open market matches. _(based on 31 postings)_
+  - Evidence: [1](https://www.adzuna.com/land/ad/6000390924), [2](https://www.adzuna.com/details/5999307225), [3](https://www.adzuna.com/land/ad/5998555187), [4](https://www.adzuna.com/land/ad/5998545109), [5](https://www.adzuna.com/details/5998097841)
+- **[Low]** The median salary is USD 123,909 per year, with a salary band of USD 112,818 - USD 135,000 per year based on 2 salaried postings. _(based on 2 postings)_
+  - Evidence: [1](https://www.adzuna.com/details/5989004465), [2](https://www.adzuna.com/land/ad/5975947797)
+- **[Medium]** Top required skills are C++ (6 postings), Java (5 postings), Linux (5 postings), Python (5 postings), and 3GPP (3 postings). _(based on 11 postings)_
+  - Evidence: [1](https://www.adzuna.com/land/ad/5998545109), [2](https://www.adzuna.com/land/ad/5996234281), [3](https://www.adzuna.com/land/ad/5993735106), [4](https://www.adzuna.com/land/ad/5991300544), [5](https://www.adzuna.com/land/ad/5989978241)
 
 ## Recommendations
 - **Job title:** Software Engineer
-- **Salary band:** USD 123,909 - USD 181,787 per year
-- **Top skills to lead the JD with:** AI, C++, cloud-native, Java, C
+- **Salary band:** USD 112,818 - USD 135,000 per year
+- **Top skills to lead the JD with:** C++, Java, Linux, Python, 3GPP
 
 ## Hiring Outlook
-**Competitive** - Rated Competitive based on 87 relevant postings and only 23.0% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data.
+**Competitive** - Rated Competitive based on 1,573 open market matches (high market demand) and only 6.5% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data.
 ```
 
 ---
@@ -403,7 +405,7 @@ The Austin, Texas market for Software Engineer roles demonstrates high hiring de
 pytest -q
 ```
 
-Executes **79 offline tests** (`79 passed, 3 skipped` in ~3.4s) using `ScriptedStructuredLLM` and mocked Adzuna tool artifacts.
+Executes **81 offline tests** (`81 passed, 3 skipped` in ~5s) using `ScriptedStructuredLLM` and mocked Adzuna tool artifacts.
 
 ### 2. Opt-In Live Smoke Suite (`pytest -m live`)
 
@@ -415,19 +417,19 @@ Live checks in `tests/test_live_smoke.py` are skipped unless `-m live` is passed
 | `pytest -q -m live -k llm` | **3 LLM, 0 Adzuna** | Tests plain generation, `with_structured_output`, and `bind_tools` against the live model (fails over to Groq on Gemini quota errors). |
 | `pytest -q -m live -k adzuna` | **0 LLM, 1 Adzuna** | Makes **1 live Adzuna call** (`results_per_page=1`) and asserts every required schema field. |
 
-### 3. Independent Raw-Posting Brief Auditor
+### 3. Raw-Posting Brief Reproducibility Verifier
 
 ```bash
 python scripts/verify_brief.py samples/clear_run samples/ambiguous_run
 ```
 
-Recomputes every count, salary quartile, IQR outlier count, outlook tier and causal reason, top-skill ranking, per-insight denominator, confidence tag, prose number check, and evidence URL mapping from `postings.json` and `posting_skills.json` via `src/analysis.py`.
+Reproduces every count, salary quartile, IQR outlier count, outlook tier and causal reason, top-skill ranking, per-insight denominator, confidence tag, prose number check, and evidence URL mapping from `postings.json` and `posting_skills.json` using the production formulas in `src/analysis.py`.
 
 ---
 
 ## Known Limitations
 
-- **Adzuna predicted salaries:** Adzuna flags ML-imputed pay estimates with `salary_is_predicted="1"`. These are excluded from compensation medians, quartiles, and disclosure rates and reported separately as `n_salary_predicted`.
+- **Adzuna predicted & annualised salaries:** Adzuna search endpoints report salaries already annualised and flag ML-imputed estimates with `salary_is_predicted="1"`. Predicted estimates are excluded from compensation medians, quartiles, and disclosure rates (`n_salary_predicted`); hourly/daily/monthly conversion helpers in `src/analysis.py` cover custom or offline posting feeds.
 - **Description snippet length:** Adzuna search endpoints return truncated description snippets rather than full job descriptions, so extracted skills reflect requirements surfaced in titles and lead summaries.
 - **Static cross-currency FX conversion:** Adzuna reports salaries in each country's native currency (`COUNTRY_CURRENCY`). When a different currency is requested (or recalled from `Store`), compensation benchmarks convert via deterministic static USD-pivot reference rates (`USD_EXCHANGE_RATES`) and log the applied rate in `run_notes.assumptions`.
 - **Demand-side hiring outlook:** Public job-board APIs provide no applicant-supply telemetry, so `Favourable` / `Competitive` / `Hard to fill` is computed as an explicit demand-side proxy.
@@ -466,7 +468,7 @@ Recomputes every count, salary quartile, IQR outlier count, outlook tier and cau
 │   ├── graph.py                    # StateGraph wiring, MemorySaver, and BaseStore
 │   ├── render.py                   # Markdown brief renderer
 │   └── skill_aliases.json          # Canonical skill alias map
-└── tests/                          # 79 offline tests + 3 opt-in @pytest.mark.live tests
+└── tests/                          # 81 offline tests + 3 opt-in @pytest.mark.live tests
 ```
 
 ---

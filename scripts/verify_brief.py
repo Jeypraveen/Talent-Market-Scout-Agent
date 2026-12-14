@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Independently recompute every number in a brief from its raw postings
-and assert it matches what's in the brief/facts files — "trust but verify"
-for the agent's own output. Exit 0 on full match, 1 if anything disagrees.
+"""Reproduce every number in a brief from its saved raw postings using the
+production formulas in `src/analysis.py` and assert full consistency across
+`brief.json` and `facts.json`. Exit 0 on full match, 1 if anything disagrees.
 
 Usage:
     python scripts/verify_brief.py samples/clear_run

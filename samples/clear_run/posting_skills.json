@@ -1,223 +1,91 @@
 {
   "5955041425": [
-    "data engineering",
-    "automation",
-    "data pipelines",
-    "reporting"
+    "SQL"
   ],
-  "5969568911": [],
   "5983734064": [
     "Power BI",
     "DAX",
     "Power Query",
-    "version control"
+    "SQL"
   ],
   "5989783492": [],
-  "5987239980": [],
-  "5972370915": [
-    "data mining",
-    "master data management",
-    "data cleaning"
-  ],
+  "5972370915": [],
   "5935580888": [
-    "automation",
-    "data architecture"
+    "ETL"
   ],
-  "5982300432": [
-    "data operations",
-    "reporting",
-    "data validation"
-  ],
-  "5964774530": [],
+  "5982300432": [],
   "6000805227": [
-    "Risk Analytics",
-    "Credit Risk",
-    "Automation",
     "SQL",
-    "PL/SQL"
+    "PL/SQL",
+    "Python",
+    "SAS",
+    "PySpark"
   ],
   "5925676275": [
     "SQL",
     "Python",
     "Numpy",
     "Pandas",
-    "Hive",
-    "Data warehousing"
+    "Hive"
   ],
   "5972408749": [
-    "Data Quality",
     "SAP",
     "Databricks"
   ],
-  "5979238099": [],
-  "5995666089": [],
-  "6000804540": [],
   "5931827287": [
-    "Tableau",
-    "Marketing Analytics"
+    "Tableau"
   ],
   "5956638570": [],
   "5996767200": [
-    "reporting",
-    "data quality",
-    "SQL"
+    "SQL",
+    "Power BI",
+    "Data Modeling",
+    "Data Engineering"
   ],
   "5987233012": [
-    "Expected Credit Loss (ECL)",
-    "Ind AS 109",
-    "reporting"
+    "Credit Risk Modeling",
+    "Financial Reporting"
   ],
-  "5988869393": [
-    "Data Analytics",
-    "Business Intelligence",
-    "AI",
-    "Application Development",
-    "Intelligent Automation"
-  ],
-  "5996252513": [
-    "programmatic media"
-  ],
+  "5988869393": [],
+  "5996252513": [],
   "5997996462": [],
-  "5926639740": [
-    "data analytics"
-  ],
+  "5926639740": [],
   "5991319463": [],
-  "5939439819": [
-    "Sustainability Data Management"
-  ],
-  "5986177203": [
-    "data analytics",
-    "market research"
-  ],
+  "5939439819": [],
+  "5986177203": [],
   "5970531286": [],
-  "5932384734": [
-    "programmatic media"
-  ],
+  "5932384734": [],
   "5994548741": [],
   "5945911691": [],
-  "5973111570": [
-    "AI"
-  ],
+  "5973111570": [],
   "5990723811": [],
   "5987462482": [],
-  "5927721438": [
-    "AI",
-    "Search"
-  ],
-  "5964494066": [
-    "Clinical Data Analysis",
-    "Statistics",
-    "Data Science"
-  ],
-  "5983333533": [
-    "reports",
-    "dashboards",
-    "visualizations"
-  ],
-  "6000805333": [
-    "clinical data analysis",
-    "data discrepancy resolution"
-  ],
+  "5927721438": [],
+  "5964494066": [],
+  "5983333533": [],
+  "6000805333": [],
   "5957706366": [
-    "Banking and Financial Services",
-    "databases",
     "SQL"
   ],
-  "5930114568": [
-    "Analytics"
-  ],
-  "5975254354": [
-    "reference data",
-    "blockchain"
-  ],
-  "5963084588": [
-    "Clinical Data Analysis",
-    "Statistics",
-    "Data Science"
-  ],
+  "5930114568": [],
+  "5975254354": [],
+  "5963084588": [],
   "5964782207": [],
   "5963463980": [],
-  "5953983084": [
-    "Business Intelligence"
-  ],
+  "5953983084": [],
   "5988869388": [
-    "Data Analytics",
-    "Business Intelligence",
-    "AI",
-    "Intelligent Automation",
     "Power Platform"
   ],
   "5931482054": [
     "SQL",
-    "data validation",
-    "reconciliation"
+    "BigQuery",
+    "Google Cloud Platform"
   ],
   "5993508417": [],
   "5960011073": [
-    "GIS",
-    "mapping",
-    "market research"
+    "GIS"
   ],
   "5967974292": [
     "Azure"
-  ],
-  "5996926719": [
-    "Reporting & Analytics",
-    "Portfolio Governance"
-  ],
-  "5993596793": [
-    "Python",
-    "SQL",
-    "ETL",
-    "ELT",
-    "data cleansing",
-    "data validation",
-    "cloud platforms"
-  ],
-  "5972595057": [],
-  "5970562569": [],
-  "5986479610": [
-    "Data Visualization",
-    "Analytics",
-    "Reporting"
-  ],
-  "5993356835": [
-    "data analytics",
-    "research"
-  ],
-  "5996255177": [
-    "Salesforce",
-    "reporting",
-    "analytics"
-  ],
-  "5949456707": [],
-  "5984919007": [
-    "Reporting",
-    "Data Analysis"
-  ],
-  "5985833675": [
-    "AI",
-    "predictive analytics",
-    "descriptive analytics"
-  ],
-  "5965395340": [
-    "AI",
-    "data discovery",
-    "data enrichment"
-  ],
-  "5994272064": [],
-  "5940184262": [
-    "data analytics",
-    "telemetry processing"
-  ],
-  "5986169743": [],
-  "5990725079": [],
-  "5966103129": [
-    "Planview",
-    "Reporting"
-  ],
-  "5992075787": [
-    "Planview",
-    "Reporting"
   ]
 }

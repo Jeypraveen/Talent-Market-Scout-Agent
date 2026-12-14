@@ -11,7 +11,7 @@ The agent is a compiled LangGraph `StateGraph` (`src/graph.py`) over one typed `
 | **1. Intake & Store** | `intake` → `recall_preferences` | Normalises inputs and recalls cross-run currency from `BaseStore` (`.store.json`). |
 | **2. Clarity Gate** | `check_clarity` → `route_after_clarity` → (`clarify` → `validate_answers`) | Separates `ClarifyingQuestions` from `interrupt()` so resuming never re-runs the LLM. |
 | **3. Plan & Fetch** | `plan_search` → (`review_plan`) → `fetch_postings` → `evaluate_enough` ↔ `broaden_search` | Binds `adzuna_search` (`content_and_artifact`), clamps country codes, cross-round dedupes, and runs concurrent batch extraction (`ThreadPoolExecutor`) before checking the 30-posting floor (`MAX_RETRIES = 2`). |
-| **4. Parallel Analysis** | `Send("analyse_batch", ...)` → `merge_analysis` | Computes per-slice counts in `Send` workers, then joins for exact global quartiles, `1.5x IQR` filtering, case-insensitive 2-employer skills, and causal outlook scoring (`src/analysis.py`). |
+| **4. Parallel Analysis** | `Send("analyse_batch", ...)` → `merge_analysis` | Slices >200 postings across `Send` workers (`operator.add`), then joins for exact global quartiles, `1.5x IQR` filtering, case-insensitive 2-employer skills, and market-volume outlook scoring (`src/analysis.py`). |
 | **5. Validated Brief** | `write_brief` → `remember_preferences` → `finalize` | Passes pre-formatted strings (`12.1%`, `USD 162,350 per year`) to `BriefWording` and rejects unverified numbers (`primary → retry → Groq/fallback → Python template`). |
 
 ## 2. Human-in-the-Loop: Pause and Same-Thread Resume
@@ -20,11 +20,11 @@ When `check_clarity` detects an ambiguous role, broad region, or unmapped city, 
 
 ## 3. Failure Modes
 
-- **Truncated API snippets:** Adzuna search returns ~500-character snippets rather than full job ads, under-counting secondary skills lower in descriptions.
-- **Triple-key deduplication collisions:** Deduplicating re-posted ads by normalised `(title, company, location)` can merge simultaneous openings sharing one title at one employer in one city.
-- **Demand-only hiring outlook:** Job boards expose employer demand without applicant supply; `Favourable` / `Competitive` / `Hard to fill` (`Hard to fill` when `n < 10`) is an explicit demand-side proxy with a code-generated causal reason.
-- **Low pay disclosure & static FX conversion:** Thin salary disclosure yields `Low` pay confidence, and cross-currency requests convert via static USD-pivot reference rates logged in `run_notes` rather than live spot feeds.
-- **Single-turn parallel tool calls:** `_tool_calling_fetch` emits parallel `adzuna_search` calls in one turn per round to avoid Gemini `thought_signature` multi-turn issues in `langchain-google-genai`, using `broaden_search` for multi-round expansion.
+- **Truncated API snippets & employer boilerplate:** Adzuna search returns ~500-character snippets rather than full job ads (under-counting deeper skills), and employer marketing copy can bleed into skill extraction unless filtered out in prompt rules and 2-employer thresholds.
+- **Deduplication & widened-search boundaries:** Deduplicating re-posted ads by `(title, company, location)` or `(company, title, description)` can merge simultaneous openings under one title, while Retry 2 regional/country widening mixes broader geography into thin city queries (flagged via an explicit summary caution).
+- **Demand-only hiring outlook:** Job boards expose employer demand without applicant supply; `Favourable` / `Competitive` / `Hard to fill` (`Hard to fill` when `n < 10`, `"NOT ASSESSED"` when `n == 0`) is a heuristic demand proxy scored on market open-job volume (`>= 500`), concentration, pay disclosure, and recency.
+- **Low pay disclosure & static FX conversion:** Thin salary disclosure (e.g., 2 to 7 non-predicted postings) yields `Low` pay confidence, and cross-currency requests convert via dated static USD-pivot reference rates logged in `run_notes` rather than live spot feeds.
+- **Single-turn parallel tool calls:** `_tool_calling_fetch` emits parallel `adzuna_search` calls in one turn per round (with direct plan fallback if 0 calls are emitted) to avoid Gemini `thought_signature` multi-turn issues in `langchain-google-genai`, using `broaden_search` for multi-round expansion.
 
 ## 4. What's Next
 

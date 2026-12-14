@@ -37,24 +37,32 @@ def _normalise_text(s: str) -> str:
 def dedupe_postings(postings: list[dict]) -> list[dict]:
     """First pass: dedupe by Adzuna id or url (handles the same posting
     returned twice by overlapping title-variant/page queries). Second pass:
-    dedupe by normalised (title, company, location) — catches the same job
-    re-posted under a fresh id, which Adzuna does not dedupe for us."""
+    dedupe by normalised (title, company, location) OR (company, title,
+    description[:180]) when a description is present — catches the same job
+    re-posted under a fresh id or across slightly different borough labels."""
     seen_keys: set[str] = set()
     seen_triples: set[tuple[str, str, str]] = set()
+    seen_desc_triples: set[tuple[str, str, str]] = set()
     out: list[dict] = []
     for p in postings:
         id_key = p.get("id") or p.get("url", "")
         if id_key and id_key in seen_keys:
             continue
-        triple = (
-            _normalise_text(p.get("title", "")),
-            _normalise_text(p.get("company") or ""),
-            _normalise_text(p.get("location", "")),
-        )
+        norm_title = _normalise_text(p.get("title", ""))
+        norm_company = _normalise_text(p.get("company") or "")
+        norm_loc = _normalise_text(p.get("location", ""))
+        norm_desc = _normalise_text((p.get("description") or "")[:180])
+        triple = (norm_title, norm_company, norm_loc)
         if triple in seen_triples:
             continue
-        seen_keys.add(id_key)
+        desc_triple = (norm_company, norm_title, norm_desc) if norm_desc else None
+        if desc_triple and desc_triple in seen_desc_triples:
+            continue
+        if id_key:
+            seen_keys.add(id_key)
         seen_triples.add(triple)
+        if desc_triple:
+            seen_desc_triples.add(desc_triple)
         out.append(p)
     return out
 
@@ -175,17 +183,19 @@ def hiring_outlook_value(
     top_employer_share: float,
     pay_disclosure_rate: float,
     median_days_old: float,
+    open_jobs_count: int = 0,
 ) -> str:
-    """Transparent, explainable-in-one-sentence proxy from volume, employer
-    concentration, pay disclosure, and recency. Adzuna has no supply-side
-    (candidate) data, so this is explicitly a demand-side proxy — the brief
-    must say so (rule #12)."""
+    """Transparent, explainable-in-one-sentence proxy from market volume,
+    employer concentration, pay disclosure, and recency. Adzuna has no
+    supply-side (candidate) data, so this is explicitly a demand-side proxy —
+    the brief must say so (rule #12). Volume uses `max(open_jobs_count,
+    n_postings) >= 500` (market demand) rather than sample fetch count so the
+    tier does not flip depending on how many pages were fetched."""
     score = 0
     if n_postings < 10:
-        # Too thin to judge: zero or a handful of postings is a scarce market
-        # (or a failed search), never evidence of "plenty of talent".
         return "Hard to fill"
-    if n_postings >= 50:
+    market_volume = max(open_jobs_count, n_postings)
+    if market_volume >= 500:
         score += 1
     if top_employer_share >= 0.3:
         score += 1  # one or few employers hoovering up postings = harder to fill
@@ -206,12 +216,18 @@ def outlook_reason(facts: dict, fmt: dict) -> str:
     hiring_outlook_value scored, so the stated reason can never contradict
     the rule (an LLM asked to explain a score it cannot see invents causes)."""
     n = facts["n_postings"]
+    if n == 0:
+        return (
+            "NOT ASSESSED: no postings were retrieved for this query, so this tier is "
+            "a required-enum placeholder and says nothing about talent supply."
+        )
     if n < 10:
         return (f"Only {n} relevant postings were found, too few to judge demand; "
                 "treat as directional only (demand-side proxy, no candidate-supply data).")
     hits = []
-    if n >= 50:
-        hits.append(f"{n} relevant postings")
+    market_vol = max(facts.get("open_jobs_count", 0), n)
+    if market_vol >= 500:
+        hits.append(f"{fmt['open_jobs']} open market matches (high market demand)")
     if facts["top_employer_share"] >= 0.3:
         hits.append(f"one employer holding {fmt['top_employer_share']} of postings")
     if facts["pay_disclosure_rate"] < 0.3:
@@ -280,11 +296,13 @@ def build_facts(
             skill_counts = filtered_skills
     top_skills = sorted(skill_counts.items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:10]
 
-    outlook_value = hiring_outlook_value(n, top_employer_share, pay_disclosure_rate, median_days_old)
+    n_with_skills = sum(1 for p in postings if any(s.strip() for s in postings_skills.get(p.get("id", ""), [])))
+    outlook_value = hiring_outlook_value(n, top_employer_share, pay_disclosure_rate, median_days_old, open_jobs_count)
 
     return {
         "as_of_utc": now.isoformat(),
         "n_postings": n,
+        "n_postings_with_skills": n_with_skills,
         "open_jobs_count": open_jobs_count,
         "median_salary": round(med, 2),
         "q1_salary": round(q1, 2),
@@ -521,6 +539,21 @@ def _strip_fact_labels(text: str, facts: dict) -> str:
 
 
 def text_has_unauthorised_numbers(text: str, facts: dict) -> bool:
+    # Reject shorthand magnitude words ("1.6 million", "12 lakh", "150k") that
+    # would otherwise slip past the <=9 small-integer allowance.
+    if re.search(r"\b\d+(?:\.\d+)?\s*(?:million|billion|lakh|lakhs|crore|crores|k)\b", text, re.IGNORECASE):
+        return True
+    # Any currency-prefixed figure (e.g. "USD 87") must match a real salary
+    # metric in `facts`, not a posting count or percentage.
+    salary_vals = [float(facts.get(k, 0.0)) for k in ("median_salary", "q1_salary", "q3_salary")]
+    for raw_amt in re.findall(
+        r"\b(?:USD|INR|GBP|EUR|AUD|CAD|CHF|SGD|NZD|BRL|MXN|PLN|ZAR)\s+(\d[\d,]*\.?\d*)",
+        text,
+    ):
+        amt = float(raw_amt.replace(",", ""))
+        if not any(abs(amt - s) <= max(1.0, _NUMBER_TOLERANCE * abs(s)) for s in salary_vals):
+            return True
+
     allowed = allowed_numbers_from_facts(facts)
     found = extract_numbers(_strip_fact_labels(text, facts))
     suspicious = set()

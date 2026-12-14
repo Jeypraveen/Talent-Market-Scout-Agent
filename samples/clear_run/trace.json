@@ -33,7 +33,8 @@
       "check_clarity"
     ],
     "changed_fields": [
-      "clarifying_questions"
+      "clarifying_questions",
+      "run_notes"
     ]
   },
   {
@@ -59,7 +60,6 @@
   {
     "step": 6,
     "node": [
-      "analyse_batch",
       "analyse_batch"
     ],
     "changed_fields": [

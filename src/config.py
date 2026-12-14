@@ -42,7 +42,9 @@ def _get_setting(key: str, default: Optional[str] = None) -> Optional[str]:
 _COUNTRY_NAMES = {
     "at": ["austria", "vienna"], "au": ["australia", "sydney", "melbourne", "brisbane", "perth", "adelaide", "canberra"],
     "be": ["belgium", "brussels", "antwerp"], "br": ["brazil", "sao paulo", "rio de janeiro"],
-    "ca": ["canada", "toronto", "vancouver", "montreal", "calgary", "ottawa"],
+    "ca": ["canada", "toronto", "vancouver", "montreal", "calgary", "ottawa", "edmonton", "winnipeg",
+           "waterloo", "kitchener", "quebec", "ontario", "british columbia", "alberta", "manitoba",
+           "saskatchewan", "nova scotia"],
     "ch": ["switzerland", "zurich", "geneva"], "de": ["germany", "berlin", "munich", "hamburg", "frankfurt"],
     "es": ["spain", "madrid", "barcelona"], "fr": ["france", "paris", "lyon", "marseille"],
     "gb": ["uk", "united kingdom", "england", "scotland", "wales", "london", "manchester", "birmingham", "edinburgh",
@@ -51,7 +53,10 @@ _COUNTRY_NAMES = {
     "in": ["india", "bangalore", "bengaluru", "mumbai", "delhi", "new delhi", "pune", "hyderabad", "chennai",
            "kolkata", "gurgaon", "gurugram", "noida", "ahmedabad", "jaipur", "indore", "coimbatore", "kochi",
            "chandigarh", "lucknow", "nagpur", "surat", "vadodara", "bhopal", "thiruvananthapuram", "visakhapatnam",
-           "mysore", "karnataka", "maharashtra", "tamil nadu", "telangana", "kerala", "gujarat", "rajasthan"],
+           "mysore", "mysuru", "mangalore", "mangaluru", "nashik", "trichy", "tiruchirappalli", "madurai",
+           "vijayawada", "patna", "raipur", "ranchi", "dehradun", "guwahati", "bhubaneswar",
+           "karnataka", "maharashtra", "tamil nadu", "telangana", "kerala", "gujarat", "rajasthan",
+           "uttar pradesh", "madhya pradesh", "andhra pradesh", "west bengal", "odisha", "bihar", "punjab", "haryana"],
     "it": ["italy", "rome", "milan"], "mx": ["mexico", "mexico city"],
     "nl": ["netherlands", "amsterdam", "rotterdam"], "nz": ["new zealand", "auckland", "wellington"],
     "pl": ["poland", "warsaw", "krakow"], "sg": ["singapore"],
@@ -76,15 +81,18 @@ _US_STATE_CODES = {
     "vt", "va", "wa", "wv", "wi", "wy",
 }
 
+_CA_PROVINCE_CODES = {"on", "bc", "qc", "ab", "mb", "sk", "ns", "nb", "nl", "pe"}
+
 # Countries Adzuna does NOT serve; catching them explicitly avoids false city
-# collisions such as "Hyderabad, Pakistan" -> India or "Tbilisi, Georgia" -> US.
+# collisions such as "Hyderabad, Pakistan" -> India or "San Jose, Costa Rica" -> US.
 _UNSUPPORTED_COUNTRIES = {
     "pakistan", "bangladesh", "sri lanka", "nepal", "uae", "united arab emirates", "dubai",
     "saudi arabia", "qatar", "japan", "china", "south korea", "korea", "taiwan", "hong kong",
     "indonesia", "malaysia", "thailand", "vietnam", "philippines", "ireland", "dublin",
     "portugal", "sweden", "norway", "denmark", "finland", "greece", "czechia", "czech republic",
     "hungary", "romania", "ukraine", "turkey", "israel", "egypt", "nigeria", "kenya",
-    "argentina", "chile", "colombia", "peru", "tbilisi", "batumi",
+    "argentina", "chile", "colombia", "peru", "costa rica", "jamaica", "panama", "uruguay",
+    "tbilisi", "batumi",
 }
 
 # Adzuna reports pay in each country's own currency. When the user requests a
@@ -97,6 +105,7 @@ COUNTRY_CURRENCY = {
     "nz": "NZD", "pl": "PLN", "sg": "SGD", "us": "USD", "za": "ZAR",
 }
 
+FX_RATES_AS_OF = "2026-12-01"
 USD_EXCHANGE_RATES: dict[str, float] = {
     "USD": 1.0,
     "EUR": 0.93,
@@ -112,6 +121,22 @@ USD_EXCHANGE_RATES: dict[str, float] = {
     "PLN": 4.05,
     "ZAR": 18.1,
 }
+
+_COUNTRY_STRIP_WORDS = {
+    "austria", "australia", "belgium", "brazil", "canada", "switzerland", "germany",
+    "spain", "france", "uk", "united kingdom", "england", "scotland", "wales",
+    "northern ireland", "india", "italy", "mexico", "netherlands", "new zealand",
+    "poland", "singapore", "usa", "us", "united states", "america", "south africa",
+}
+
+
+def query_location(location: str) -> str:
+    """Strip country names from comma-separated locations (e.g. 'Trichy, India'
+    -> 'Trichy', 'India' -> '') because Adzuna already scopes by country_code in
+    the URL path and can return 0 matches when a country suffix sits in `where`."""
+    parts = [p.strip() for p in (location or "").split(",") if p.strip()]
+    kept = [p for p in parts if p.lower() not in _COUNTRY_STRIP_WORDS]
+    return ", ".join(kept)
 
 
 def fx_multiplier(from_currency: str, to_currency: str) -> Optional[float]:
@@ -144,6 +169,8 @@ def map_location_to_country(location: str) -> Optional[str]:
     parts = [p.strip() for p in loc.split(",") if p.strip()]
     for idx in range(len(parts) - 1, -1, -1):
         part = parts[idx]
+        if idx > 0 and part in _CA_PROVINCE_CODES:
+            return "ca"
         if idx > 0 and part in _US_STATE_CODES:
             return "us"
         if part in COUNTRY_MAP:
@@ -191,16 +218,17 @@ def get_llm(model_override: Optional[str] = None, use_fallback: bool = False):
                 "Missing FALLBACK_MODEL or GROQ_API_KEY: copy .env.example to .env and set it."
             )
     else:
-        # gemini-flash-latest: confirmed live-working for structured output and
-        # bind_tools (see docs/DESIGN_NOTES.md) — gemini-2.5-flash is deprecated
-        # for new users as of this writing.
+        raw_llm_model = _get_setting("LLM_MODEL")
         if provider == "gemini":
             default_model = "gemini-flash-latest"
+            model = model_override or raw_llm_model or default_model
         elif provider == "groq":
             default_model = _get_setting("GROQ_MODEL") or "openai/gpt-oss-120b"
+            # Ignore a leftover Gemini model name if the operator flipped LLM_PROVIDER=groq
+            usable_llm_model = raw_llm_model if (raw_llm_model and not raw_llm_model.startswith("gemini")) else None
+            model = model_override or _get_setting("GROQ_MODEL") or usable_llm_model or default_model
         else:
-            default_model = None
-        model = model_override or _get_setting("LLM_MODEL") or default_model
+            model = model_override or raw_llm_model
 
     if not model:
         missing_name = "FALLBACK_MODEL" if use_fallback else "LLM_MODEL"
@@ -224,6 +252,7 @@ def get_llm(model_override: Optional[str] = None, use_fallback: bool = False):
             google_api_key=key,
             temperature=0,
             thinking_budget=0,
+            timeout=25,
             max_retries=0 if has_fallback else 2,
         )
 
@@ -239,7 +268,9 @@ def get_llm(model_override: Optional[str] = None, use_fallback: bool = False):
             api_key=key,
             base_url="https://api.groq.com/openai/v1",
             temperature=0,
-            max_retries=3,
+            max_tokens=4096,
+            timeout=30,
+            max_retries=4,
         )
 
     if provider == "openai":
@@ -280,7 +311,10 @@ def relevant_postings_threshold() -> int:
 
 
 def batch_size() -> int:
-    return int(_get_setting("ANALYSIS_BATCH_SIZE", "50") or 50)
+    raw = _get_setting("ANALYSIS_BATCH_SIZE")
+    if raw:
+        return int(raw)
+    return 50
 
 
 # --- Stretch goal: LangGraph Store, optionally persisted to a JSON file ---

@@ -12,6 +12,8 @@ wording and per-posting extraction; see analysis.py / nodes.py.
 """
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -72,17 +74,20 @@ class RoleSynonyms(BaseModel):
 class InsightWording(BaseModel):
     """One insight's text only — confidence/n_postings/evidence are stamped
     on afterwards from the facts JSON, never trusted from the LLM."""
-    key: str = Field(description="Which facts-JSON insight key this wording is for, e.g. 'pay_disclosure'")
-    text: str = Field(description="1-2 sentence insight, using ONLY numbers present in the facts JSON given")
+    key: Literal["demand_volume", "compensation", "skills", "employers"] = Field(
+        description="Facts-JSON insight key: demand_volume | compensation | skills | employers"
+    )
+    text: str = Field(description="1-2 sentence factual insight, using ONLY numbers present in the facts JSON given")
 
 
 class BriefWording(BaseModel):
     """The wording half of the brief. All numbers quoted in these strings
     must come from the facts JSON the prompt was given; nodes.py validates
-    this post-hoc and rejects/retries on any number that doesn't match."""
-    summary: str = Field(description="2-3 sentence market summary")
+    this post-hoc and rejects/retries on any number that doesn't match.
+    Recommendations and outlook reason are stamped deterministically in code."""
+    summary: str = Field(description="2-3 sentence factual market summary with no unsupported hype adjectives")
     insights: list[InsightWording]
-    recommended_job_title: str
-    recommended_salary_band: str = Field(description="Human-readable band, e.g. '$85,000 - $110,000 / year'")
-    recommended_top_skills: list[str] = Field(description="3-6 skills to lead the JD with")
-    hiring_outlook_reason: str = Field(description="One sentence explaining the outlook value given in the facts JSON")
+    recommended_job_title: str = Field(default="", description="Optional; code stamps the clarified role title")
+    recommended_salary_band: str = Field(default="", description="Optional; code stamps the formatted IQR band")
+    recommended_top_skills: list[str] = Field(default_factory=list, description="Optional; code stamps top 5 skills")
+    hiring_outlook_reason: str = Field(default="", description="Optional; code stamps deterministic outlook_reason")

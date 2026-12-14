@@ -39,16 +39,21 @@ def test_model_can_make_multiple_tool_calls_in_one_turn(monkeypatch):
     assert len(llm._tool_responses) == 0  # exactly one invoke() happened, no second turn
 
 
-def test_loop_stops_immediately_if_model_makes_no_tool_calls(monkeypatch):
-    """A model that decides not to search at all (e.g. thinks the plan is
-    nonsensical) must not force a call — zero postings, zero errors, no crash."""
+def test_loop_falls_back_to_plan_if_model_makes_no_tool_calls(monkeypatch):
+    """H3: if a model emits zero tool_calls despite a valid search plan, execute
+    the drafted title_variants directly and record the assumption rather than
+    returning 0 postings as 'Hard to fill'."""
+    postings = [make_posting(0)]
+    monkeypatch.setattr("src.tools.adzuna_search", make_fake_adzuna_tool(postings, total_count=12))
     llm = ScriptedStructuredLLM()
     llm.queue_tool_responses([AIMessage(content="I don't think this needs a search.")])
-    plan = {"title_variants": ["x"], "location_query": "y", "country_code": "in", "max_days_old": 60, "target_count": 30}
-    postings, open_jobs_count, errors = _tool_calling_fetch(plan, llm)
-    assert postings == []
-    assert open_jobs_count == 0
+    plan = {"title_variants": ["Data Analyst"], "location_query": "Bangalore", "country_code": "in", "max_days_old": 60, "target_count": 30}
+    notes: dict = {"assumptions": []}
+    fetched, open_jobs_count, errors = _tool_calling_fetch(plan, llm, notes)
+    assert len(fetched) == 1
+    assert open_jobs_count == 12
     assert errors == []
+    assert any("executed the drafted search plan directly" in a for a in notes["assumptions"])
 
 
 def test_calls_are_capped_at_max_tool_calls_per_fetch(monkeypatch):

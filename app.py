@@ -114,14 +114,20 @@ st.markdown(
 )
 
 
-@st.cache_resource
 def get_app():
     from langgraph.store.memory import InMemoryStore
     from src.config import load_persisted_store
 
-    store = InMemoryStore()
-    load_persisted_store(store)
-    return build_graph(store=store)
+    if "ui_store" not in st.session_state:
+        store = InMemoryStore()
+        # Only load local .store.json when running locally, so a deployed
+        # multi-user Streamlit app never leaks one visitor's currency to another.
+        if not (st.runtime.exists() and st.secrets.load_if_toml_exists()):
+            load_persisted_store(store)
+        st.session_state.ui_store = store
+    if "ui_app" not in st.session_state:
+        st.session_state.ui_app = build_graph(store=st.session_state.ui_store)
+    return st.session_state.ui_app
 
 
 def classify_run_error(exc: Exception) -> tuple[str, str]:
@@ -130,7 +136,9 @@ def classify_run_error(exc: Exception) -> tuple[str, str]:
     msg = str(exc)
     low = msg.lower()
 
-    if isinstance(exc, MissingAPIKeyError):
+    if isinstance(exc, MissingAPIKeyError) or any(
+        t in low for t in ("missing adzuna_app_id", "missing gemini_api_key", "missing openai_api_key", "missing anthropic_api_key", "missing groq_api_key", "missing llm_model", "missing fallback_model")
+    ):
         if "model" in low:
             return (
                 "Model configuration missing",

@@ -1,25 +1,18 @@
 {
-  "as_of_utc": "2026-12-12T12:46:18+00:00",
-  "n_postings": 66,
+  "as_of_utc": "2026-12-14T12:13:09.452128+00:00",
+  "n_postings": 43,
+  "n_postings_with_skills": 14,
   "open_jobs_count": 292,
   "median_salary": 1100000.0,
-  "q1_salary": 925000.0,
-  "q3_salary": 1525000.0,
-  "n_salaried_non_predicted": 8,
+  "q1_salary": 900000.0,
+  "q3_salary": 1450000.0,
+  "n_salaried_non_predicted": 7,
   "n_salary_predicted": 0,
   "n_salary_outliers_excluded": 0,
-  "pay_disclosure_rate": 0.121,
+  "pay_disclosure_rate": 0.163,
   "top_employers": [
     [
       "Eurofins GSC IT DC",
-      3
-    ],
-    [
-      "eBay",
-      2
-    ],
-    [
-      "Euromonitor",
       2
     ],
     [
@@ -29,58 +22,34 @@
     [
       "MiQ",
       2
+    ],
+    [
+      "Smiths Detection",
+      2
+    ],
+    [
+      "7-Eleven Global Solution Center \u2013 India",
+      1
     ]
   ],
-  "top_employer_share": 0.045,
-  "median_days_old": 17.5,
+  "top_employer_share": 0.047,
+  "median_days_old": 24,
   "top_skills": [
     [
-      "Reporting",
-      9
-    ],
-    [
-      "AI",
-      6
-    ],
-    [
-      "Data Analytics",
-      6
-    ],
-    [
       "SQL",
-      6
+      7
     ],
     [
-      "Analytics",
-      3
-    ],
-    [
-      "automation",
-      3
-    ],
-    [
-      "Business Intelligence",
-      3
-    ],
-    [
-      "Clinical Data Analysis",
-      3
-    ],
-    [
-      "data validation",
-      3
-    ],
-    [
-      "Data Quality",
+      "Python",
       2
     ]
   ],
-  "hiring_outlook_value": "Competitive",
+  "hiring_outlook_value": "Favourable",
   "ad_recommendations": {
     "top_title_phrasings": [
       [
         "data analyst",
-        15
+        9
       ],
       [
         "senior data analyst",
@@ -91,8 +60,9 @@
         2
       ]
     ],
-    "freshness_rate_7d": 0.288,
-    "employer_concentration": 0.045,
-    "pay_disclosure_share": 0.121
-  }
+    "freshness_rate_7d": 0.163,
+    "employer_concentration": 0.047,
+    "pay_disclosure_share": 0.163
+  },
+  "currency": "INR"
 }

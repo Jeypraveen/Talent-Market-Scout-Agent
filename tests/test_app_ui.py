@@ -119,3 +119,29 @@ def test_ui_no_secrets_warning_locally_and_cloud_secrets_still_work(monkeypatch)
     monkeypatch.setattr(st.secrets, "load_if_toml_exists", lambda: True)
     monkeypatch.setattr(st.secrets, "get", lambda k, d=None: "from-cloud-secrets" if k == "CUSTOM_CLOUD_ONLY_KEY" else d)
     assert config_module._get_setting("CUSTOM_CLOUD_ONLY_KEY") == "from-cloud-secrets"
+
+
+def test_ui_missing_adzuna_credentials_shows_api_key_missing_banner(monkeypatch):
+    """M4: missing ADZUNA_APP_ID / ADZUNA_APP_KEY inside _tool_calling_fetch
+    must surface as MissingAPIKeyError ('API key missing'), not a generic error."""
+    from langchain_core.messages import AIMessage
+
+    llm = ScriptedStructuredLLM()
+    llm.queue(ClarifyingQuestions, [ClarifyingQuestions(is_clear=True, questions=[])])
+    llm.queue_tool_responses([
+        AIMessage(content="", tool_calls=[{"name": "adzuna_search", "args": {"title": "Data Analyst"}, "id": "c1", "type": "tool_call"}]),
+    ])
+    monkeypatch.setattr(config_module, "get_llm", lambda *a, **k: llm)
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: False)
+    monkeypatch.delenv("ADZUNA_APP_ID", raising=False)
+    monkeypatch.delenv("ADZUNA_APP_KEY", raising=False)
+
+    at = AppTest.from_file("app.py")
+    at.run(timeout=15)
+    at.text_input[0].input("Data Analyst")
+    at.text_input[1].input("Bangalore")
+    at.button[0].click().run(timeout=15)
+
+    assert not at.exception
+    assert at.error
+    assert "credentials were not found" in at.error[0].value.lower()

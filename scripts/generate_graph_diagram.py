@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
 """Generates docs/GRAPH_GENERATED.md directly from the compiled StateGraph
-object (src/graph.py) so the exported topology stays synchronized with code.
-
-LangGraph's static reachability walk in `app.get_graph()` stops at dynamic
-`Send("analyse_batch", ...)` branches, which otherwise omits downstream static
-edges recorded on `app.builder.edges` (`analyse_batch -> merge_analysis -> ...
--> __end__`). This script attaches those remaining `app.builder.edges` plus the
-runtime `Send()` branch onto the drawable graph and sets explicit node text
-colours so labels render legibly in both GitHub light and dark themes.
+object (`src/graph.py`) via `app.get_graph().draw_mermaid()` with explicit
+high-contrast node styling so labels render legibly in GitHub light and dark
+themes.
 
 Usage: python scripts/generate_graph_diagram.py
 """
@@ -23,24 +18,7 @@ from src.graph import build_graph  # noqa: E402
 
 def main():
     app = build_graph()
-    drawable = app.get_graph()
-
-    existing = {(e.source, e.target) for e in drawable.edges}
-    if "__end__" not in drawable.nodes:
-        drawable.add_node(None, "__end__")
-    for src, dst in sorted(app.builder.edges):
-        if (src, dst) not in existing and src in drawable.nodes and dst in drawable.nodes:
-            drawable.add_edge(drawable.nodes[src], drawable.nodes[dst])
-    if ("fetch_postings", "analyse_batch") not in existing:
-        drawable.add_edge(
-            drawable.nodes["fetch_postings"],
-            drawable.nodes["analyse_batch"],
-            data="Send()",
-            conditional=True,
-        )
-
-    mermaid = drawable.draw_mermaid()
-    # Ensure explicit dark text on light node fills so GitHub Dark Mode stays crisp.
+    mermaid = app.get_graph().draw_mermaid()
     mermaid = (
         mermaid.replace(
             "classDef default fill:#f2f0ff,line-height:1.2",
@@ -64,9 +42,8 @@ def main():
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("# Compiled StateGraph (Auto-Generated)\n\n")
         f.write(
-            "Generated directly from the compiled `StateGraph` (`src/graph.py`) by "
-            "`scripts/generate_graph_diagram.py`, including static downstream "
-            "`builder.edges` across the runtime `Send(\"analyse_batch\", ...)` fan-out. "
+            "Generated directly from the compiled `StateGraph` (`src/graph.py`) via "
+            "`app.get_graph().draw_mermaid()` in `scripts/generate_graph_diagram.py`. "
             "Re-run the script after any change to `src/graph.py`.\n\n"
         )
         f.write("```mermaid\n")

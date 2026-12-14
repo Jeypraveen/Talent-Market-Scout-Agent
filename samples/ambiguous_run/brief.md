@@ -1,39 +1,39 @@
 # Talent Market Brief: Software Engineer - Austin, Texas
 
 ## Summary
-The Austin, Texas market for Software Engineer roles demonstrates high hiring demand with 1,573 open jobs and 87 postings analysed. Compensation features a median salary of USD 162,350 per year, with 47.1% of tracked positions opened in the last 7 days. Technical demand is led by AI, cloud-native, and C++ expertise.
+In Austin, Texas, 31 relevant postings were analysed out of 1,573 open market matches. The median salary is USD 123,909 per year with a band of USD 112,818 - USD 135,000 per year, based on 2 salaried postings. The hiring outlook is Competitive.
 
 ## Insights
-- **[High]** Austin exhibits strong hiring activity with 1,573 open jobs and 87 postings analysed, showing rapid turnaround at a median posting age of 9 days. _(based on 87 postings)_
-  - Evidence: [1](https://www.adzuna.com/details/6001439415), [2](https://www.adzuna.com/details/6001194900), [3](https://www.adzuna.com/land/ad/6000390924), [4](https://www.adzuna.com/details/5999600918), [5](https://www.adzuna.com/details/5999307225)
-- **[Medium]** Across 20 salaried postings with a 23.0% pay disclosure rate, the median salary is USD 162,350 per year within a salary band of USD 123,909 - USD 181,787 per year. _(based on 20 postings)_
-  - Evidence: [1](https://www.adzuna.com/land/ad/5996272974), [2](https://www.adzuna.com/land/ad/5996272946), [3](https://www.adzuna.com/land/ad/5994422570), [4](https://www.adzuna.com/details/5989355920), [5](https://www.adzuna.com/details/5989004465)
-- **[Medium]** AI leads demand appearing in 12 postings, followed by cloud-native and C++ with 5 postings each, alongside Java and Wireless. _(based on 20 postings)_
-  - Evidence: [1](https://www.adzuna.com/details/6001439415), [2](https://www.adzuna.com/details/5999307225), [3](https://www.adzuna.com/details/5998967840), [4](https://www.adzuna.com/land/ad/5998555187), [5](https://www.adzuna.com/details/5998097841)
-- **[High]** Elastic is the top employer with 12 postings, representing a 13.8% top employer share of the market. _(based on 87 postings)_
-  - Evidence: [1](https://www.adzuna.com/land/ad/5993502952), [2](https://www.adzuna.com/land/ad/5993502929), [3](https://www.adzuna.com/land/ad/5993502930), [4](https://www.adzuna.com/land/ad/5993502878), [5](https://www.adzuna.com/land/ad/5993502921)
+- **[High]** 31 relevant postings analysed out of 1,573 open market matches. _(based on 31 postings)_
+  - Evidence: [1](https://www.adzuna.com/land/ad/6000390924), [2](https://www.adzuna.com/details/5999307225), [3](https://www.adzuna.com/land/ad/5998555187), [4](https://www.adzuna.com/land/ad/5998545109), [5](https://www.adzuna.com/details/5998097841)
+- **[Low]** The median salary is USD 123,909 per year, with a salary band of USD 112,818 - USD 135,000 per year based on 2 salaried postings. _(based on 2 postings)_
+  - Evidence: [1](https://www.adzuna.com/details/5989004465), [2](https://www.adzuna.com/land/ad/5975947797)
+- **[Medium]** Top required skills are C++ (6 postings), Java (5 postings), Linux (5 postings), Python (5 postings), and 3GPP (3 postings). _(based on 11 postings)_
+  - Evidence: [1](https://www.adzuna.com/land/ad/5998545109), [2](https://www.adzuna.com/land/ad/5996234281), [3](https://www.adzuna.com/land/ad/5993735106), [4](https://www.adzuna.com/land/ad/5991300544), [5](https://www.adzuna.com/land/ad/5989978241)
+- **[High]** Elastic is the top employer, accounting for 6 postings or 19.4% of the market. _(based on 31 postings)_
+  - Evidence: [1](https://www.adzuna.com/land/ad/5993502921), [2](https://www.adzuna.com/land/ad/5993502915), [3](https://www.adzuna.com/land/ad/5993502454), [4](https://www.adzuna.com/land/ad/5993502328), [5](https://www.adzuna.com/land/ad/5993502319)
 
 ## Recommendations
 - **Job title:** Software Engineer
-- **Salary band:** USD 123,909 - USD 181,787 per year
-- **Top skills to lead the JD with:** AI, C++, cloud-native, Java, C
+- **Salary band:** USD 112,818 - USD 135,000 per year
+- **Top skills to lead the JD with:** C++, Java, Linux, Python, 3GPP
 
 ## Hiring Outlook
-**Competitive** - Rated Competitive based on 87 relevant postings and only 23.0% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data.
+**Competitive** - Rated Competitive based on 1,573 open market matches (high market demand) and only 6.5% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data.
 
 ## Ad Planning Notes
 _Computed directly from the analysed postings; no invented publisher or channel data._
-- Most common real-world title phrasing: software engineer (17), senior software engineer (9), staff software engineer (5)
-- Share of postings under 7 days old: 47.1%
-- Employer concentration (top employer's share of postings): 13.8%
-- Pay disclosure share: 23.0%
+- Most common real-world title phrasing: software engineer (7), wireless software engineer (3), java software engineer (1)
+- Share of postings under 7 days old: 45.2%
+- Employer concentration (top employer's share of postings): 19.4%
+- Pay disclosure share: 6.5%
 
 ## Run Notes
-- Questions asked: What specific type or discipline of engineering role are you looking to fill (e.g., Software, Mechanical, Civil, Data)?; Do you have a preferred city or metro area in Texas (e.g., Austin, Dallas, Houston), or should the search cover the entire state / remote within Texas?
-- Answers given: Software engineer; Austin, Texas
-- Postings analysed: 87
+- Questions asked: What specific engineering role are you hiring for (e.g., Software Engineer, Mechanical Engineer)?; Which city or metropolitan area in Texas is the position located in?
+- Answers given: Software Engineer; Austin, Texas
+- Postings analysed: 31
 - Open jobs reported by Adzuna: 1,573
 - Retries used (broaden search): 0
 - Clarify rounds used: 1
-- LLM calls recorded: 4
-- Assumptions and caveats: Search window covered postings up to 60 days old in Adzuna (US).; Excluded 67 Adzuna ML-predicted salary estimate(s) from compensation benchmarks.
+- LLM calls recorded: 6
+- Assumptions and caveats: Search window covered postings up to 60 days old in Adzuna (US).; Excluded 29 Adzuna ML-predicted salary estimate(s) from compensation benchmarks.; 23 of 31 analysed postings contained extractable candidate skills in their snippet.
