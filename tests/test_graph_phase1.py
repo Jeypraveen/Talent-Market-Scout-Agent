@@ -242,3 +242,25 @@ def test_clarifying_answers_update_request_plan_and_brief_title(monkeypatch, man
     for ins in resumed["brief"]["insights"]:
         assert ins["evidence_ids"] and len(ins["evidence_ids"]) <= 5
         assert len(ins["evidence_ids"]) == len(ins["evidence_urls"])
+
+
+def test_compound_ampersand_or_slash_role_expands_to_clean_search_variants():
+    """A compound clarified title like 'Management & IT Strategy Consultant' or
+    'UI/UX Designer' must split into clean 2-3 word job-board variants rather
+    than sending an ampersand query that matches 0 postings on Adzuna."""
+    from src.nodes import plan_search
+
+    out = plan_search({
+        "request": {
+            "role": "Management & IT Strategy Consultant",
+            "location": "Toronto, Ontario, Canada",
+            "seniority": None,
+        }
+    })
+    plan = out["search_plan"]
+    assert plan["country_code"] == "ca"
+    assert plan["location_query"] == "Toronto, Ontario"
+    assert plan["title_variants"] == ["Management Consultant", "IT Strategy Consultant"]
+
+    slash_out = plan_search({"request": {"role": "UI/UX Designer", "location": "London", "seniority": None}})
+    assert slash_out["search_plan"]["title_variants"] == ["UI Designer", "UX Designer"]

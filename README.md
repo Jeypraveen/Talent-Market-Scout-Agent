@@ -3,7 +3,7 @@
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-1E3A5F)
 ![LangGraph 0.6](https://img.shields.io/badge/LangGraph-0.6.11-1D4ED8)
 ![LangChain 0.3](https://img.shields.io/badge/LangChain-0.3.30-0F766E)
-![Offline Tests](https://img.shields.io/badge/Offline_Tests-84_Passing-15803D)
+![Offline Tests](https://img.shields.io/badge/Offline_Tests-85_Passing-15803D)
 ![License: MIT](https://img.shields.io/badge/License-MIT-475569)
 
 A human-in-the-loop LangGraph and LangChain agent that transforms a hiring request into an evidence-backed talent market brief (open job volume, verified non-predicted compensation benchmarks, most-requested skills, and hiring difficulty) computed deterministically from live Adzuna job postings.
@@ -405,7 +405,7 @@ Caution: too few local postings were found, so the figures below cover Texas rat
 pytest -q
 ```
 
-Executes **84 offline tests** (`84 passed, 3 skipped` in ~4.4s) using `ScriptedStructuredLLM` and mocked Adzuna tool artifacts.
+Executes **85 offline tests** (`85 passed, 3 skipped` in ~4.4s) using `ScriptedStructuredLLM` and mocked Adzuna tool artifacts.
 
 ### 2. Opt-In Live Smoke Suite (`pytest -m live`)
 
@@ -468,7 +468,7 @@ Reproduces every count, salary quartile, IQR outlier count, outlook tier and cau
 │   ├── graph.py                    # StateGraph wiring, MemorySaver, and BaseStore
 │   ├── render.py                   # Markdown brief renderer
 │   └── skill_aliases.json          # Canonical skill alias map
-└── tests/                          # 84 offline tests + 3 opt-in @pytest.mark.live tests
+└── tests/                          # 85 offline tests + 3 opt-in @pytest.mark.live tests
 ```
 
 ---

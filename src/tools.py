@@ -124,8 +124,9 @@ def adzuna_search(
     out of this conversation and merged into the run's state directly.
     """
     app_id, app_key = get_adzuna_credentials()
+    clean_what = re.sub(r"\s+", " ", re.sub(r"[&/—–]+", " ", title or "")).strip()
     cache_key = json.dumps(
-        {"title": title, "country_code": country_code, "location": location,
+        {"title": clean_what, "country_code": country_code, "location": location,
          "max_days_old": max_days_old, "page": page, "results_per_page": results_per_page},
         sort_keys=True,
     )
@@ -138,7 +139,7 @@ def adzuna_search(
         params = {
             "app_id": app_id,
             "app_key": app_key,
-            "what": title,
+            "what": clean_what,
             "where": location,
             "max_days_old": max_days_old,
             "results_per_page": results_per_page,

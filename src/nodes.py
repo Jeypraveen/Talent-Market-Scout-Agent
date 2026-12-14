@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import os
+import re
 from typing import Any, Optional
 
 from langgraph.store.base import BaseStore
@@ -208,9 +209,12 @@ def check_clarity(state: AgentState, llm: Any = None) -> dict:
         "A hiring request was given with role={role!r} and location={location!r}. "
         "A specific job title plus a specific city/metro in a supported country is CLEAR "
         "(set is_clear=True and do NOT ask about seniority, salary, or remote work). "
-        "Mark is_clear=False ONLY if the role is an umbrella noun (e.g. 'Engineer', 'Analyst', "
-        "'Designer') or the location is an entire state/country or unmapped place, and write "
-        "1-3 short clarifying questions.{hint}"
+        "Mark is_clear=False ONLY if the role is a broad single-word umbrella noun "
+        "(e.g. 'Engineer', 'Analyst', 'Designer', 'Consultant', 'Manager', 'Developer', 'Specialist') "
+        "or the location is an entire state/country or unmapped place. "
+        "When unclear, ask AT MOST ONE question about the role specialty (if the role is broad) "
+        "and AT MOST ONE question about the target city (if the location is broad) - NEVER ask "
+        "two redundant location questions such as city and province separately.{hint}"
     ).format(role=request.get("role", ""), location=loc, hint=country_hint)
     result: ClarifyingQuestions = _invoke_with_fallback(
         lambda m: _invoke_structured(m, ClarifyingQuestions, prompt), llm, run_notes
@@ -252,8 +256,10 @@ def validate_answers(state: AgentState, llm: Any = None) -> dict:
         f"Clarifying questions asked this round: {state.get('clarifying_questions')}. "
         f"User answered: {answers}. This is clarify round {rounds} of {MAX_CLARIFY_ROUNDS}. "
         "Decide if the answers are still too vague to search a jobs API on. "
-        "Populate resolved_role and resolved_location with the updated, specific role "
-        "and location incorporating the user's answers (empty string only if unchanged)."
+        "Populate resolved_role with a concise, standard 2-3 word job-board title (e.g. "
+        "'Management Consultant', 'IT Consultant', 'Software Engineer' - never join two "
+        "titles with '&' or '/'), and populate resolved_location with the updated specific "
+        "city/region (empty string only if unchanged)."
     )
     result: AnswerAssessment = _invoke_with_fallback(
         lambda m: _invoke_structured(m, AnswerAssessment, prompt), llm, run_notes
@@ -303,10 +309,32 @@ def route_after_validate(state: AgentState) -> str:
     return "clarify" if state.get("clarifying_questions") else "plan_search"
 
 
+def _expand_compound_role(role: str) -> list[str]:
+    """Split compound user titles like 'Management & IT Strategy Consultant' or
+    'UI/UX Designer' into clean 2-3 word job-board queries ('Management Consultant',
+    'IT Strategy Consultant', 'UI Designer', 'UX Designer') so Adzuna's literal
+    AND matching does not return 0 results on '&' or '/' compounds."""
+    cleaned = role.strip()
+    if not cleaned:
+        return []
+    if not re.search(r"\s*(?:&|/|\band\b)\s*", cleaned, flags=re.IGNORECASE):
+        return [cleaned]
+    words = cleaned.split()
+    head_noun = words[-1]
+    parts = [p.strip() for p in re.split(r"\s*(?:&|/|\band\b)\s*", cleaned, flags=re.IGNORECASE) if p.strip()]
+    expanded: list[str] = []
+    for idx, part in enumerate(parts):
+        if idx < len(parts) - 1 and not part.lower().endswith(head_noun.lower()):
+            expanded.append(f"{part} {head_noun}".strip())
+        else:
+            expanded.append(part)
+    return list(dict.fromkeys(expanded))
+
+
 def plan_search(state: AgentState) -> dict:
     """Step 3a. Draft the initial search plan from the clarified request,
-    seeding built-in role synonyms when available so the bound model has
-    concrete title variants to select from on turn 1."""
+    splitting any '&'/'/' compound roles and seeding built-in synonyms so the
+    bound model has clean, high-recall title variants on turn 1."""
     request = state["request"]
     role = request.get("role", "").strip()
     seniority = request.get("seniority")
@@ -314,15 +342,17 @@ def plan_search(state: AgentState) -> dict:
     if country_code is None:
         country_code = ""
 
+    base_roles = _expand_compound_role(role)
     title_variants: list[str] = []
-    if seniority and role:
-        title_variants.append(f"{seniority} {role}".strip())
-    if role:
-        title_variants.append(role)
-        for syn in _BUILTIN_ROLE_SYNONYMS.get(role.lower(), [])[:2]:
-            if syn not in title_variants:
-                title_variants.append(syn)
-    title_variants = list(dict.fromkeys(title_variants)) or [role]
+    for base in base_roles:
+        if seniority and base:
+            title_variants.append(f"{seniority} {base}".strip())
+        if base:
+            title_variants.append(base)
+            for syn in _BUILTIN_ROLE_SYNONYMS.get(base.lower(), [])[:2]:
+                if syn not in title_variants:
+                    title_variants.append(syn)
+    title_variants = list(dict.fromkeys(title_variants))[:4] or [role]
 
     return {
         "search_plan": {
