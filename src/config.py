@@ -131,10 +131,12 @@ _COUNTRY_STRIP_WORDS = {
 
 
 def query_location(location: str) -> str:
-    """Strip country names from comma-separated locations (e.g. 'Trichy, India'
-    -> 'Trichy', 'India' -> '') because Adzuna already scopes by country_code in
-    the URL path and can return 0 matches when a country suffix sits in `where`."""
+    """Strip country names or trailing ISO country codes from comma-separated
+    locations (e.g. 'Trichy, India' -> 'Trichy', 'Pune, IN' -> 'Pune') because
+    Adzuna already scopes by country_code in the URL path."""
     parts = [p.strip() for p in (location or "").split(",") if p.strip()]
+    if len(parts) > 1 and parts[-1].lower() in COUNTRY_CURRENCY and COUNTRY_MAP.get(parts[0].lower()) == parts[-1].lower():
+        parts = parts[:-1]
     kept = [p for p in parts if p.lower() not in _COUNTRY_STRIP_WORDS]
     return ", ".join(kept)
 
@@ -161,12 +163,23 @@ def map_location_to_country(location: str) -> Optional[str]:
     import re
 
     loc = location.lower().strip()
-    if not loc:
+    if not loc or loc == "remote":
         return None
-    for unsup in _UNSUPPORTED_COUNTRIES:
-        if re.search(rf"\b{re.escape(unsup)}\b", loc):
-            return None
     parts = [p.strip() for p in loc.split(",") if p.strip()]
+    if parts and parts[0] in {"tbilisi", "batumi"}:
+        return None
+    # Only reject unsupported countries/cities when they appear as the sole
+    # location or trailing country token, so US towns like 'Dublin, Ohio',
+    # 'Peru, Indiana', and 'Panama City, Florida' still resolve to 'us'.
+    tail = parts[-1] if parts else loc
+    for unsup in _UNSUPPORTED_COUNTRIES:
+        if re.search(rf"\b{re.escape(unsup)}\b", tail):
+            return None
+    # Disambiguate 2-letter ISO country codes that collide with US state or
+    # Canadian province codes ('Pune, IN' -> 'in', 'Berlin, DE' -> 'de',
+    # 'Toronto, CA' -> 'ca', 'Amsterdam, NL' -> 'nl') before checking state codes.
+    if len(parts) > 1 and tail in COUNTRY_CURRENCY and COUNTRY_MAP.get(parts[0]) == tail:
+        return tail
     for idx in range(len(parts) - 1, -1, -1):
         part = parts[idx]
         if idx > 0 and part in _CA_PROVINCE_CODES:

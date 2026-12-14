@@ -111,7 +111,20 @@ def main():
         while "__interrupt__" in result:
             interrupt_val = result["__interrupt__"][0].value
             if "search_plan" in interrupt_val:
-                result = app.invoke(Command(resume=True), config=cfg)
+                plan_preview = interrupt_val["search_plan"]
+                if scripted or not sys.stdin.isatty():
+                    result = app.invoke(Command(resume=True), config=cfg)
+                else:
+                    raw_edit = input(
+                        f"Search plan: titles={plan_preview.get('title_variants')}, "
+                        f"location={plan_preview.get('location_query')!r}. "
+                        "Press Enter to approve or type comma-separated titles: "
+                    ).strip()
+                    resume_val = (
+                        {"title_variants": [v.strip() for v in raw_edit.split(",") if v.strip()]}
+                        if raw_edit else True
+                    )
+                    result = app.invoke(Command(resume=resume_val), config=cfg)
                 continue
             questions = interrupt_val["questions"]
             answers = ask_user(questions, scripted)

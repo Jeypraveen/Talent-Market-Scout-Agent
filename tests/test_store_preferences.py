@@ -144,3 +144,17 @@ def test_explicit_gbp_on_india_request_converts_inr_salaries_to_gbp(monkeypatch,
     assert result["merged_analysis"]["median_salary"] < 50_000  # ~INR 1,000,000 -> ~GBP 9,349
     assert result["brief"]["recommendations"]["salary_band"].startswith("GBP ")
     assert any("Converted compensation from native INR to requested GBP" in a for a in result["run_notes"]["assumptions"])
+
+
+def test_invalid_currency_code_is_not_remembered_in_store(monkeypatch, tmp_path, many_postings):
+    """M4: bogus currency codes like 'XYZ' must not be persisted into Store."""
+    monkeypatch.setenv("STORE_FILE", str(tmp_path / "store.json"))
+    _mock_llm_and_adzuna(monkeypatch, many_postings, n_runs=1)
+    store = InMemoryStore()
+    app = build_graph(store=store)
+    app.invoke(
+        {"raw_request": "Data Analyst, Bangalore",
+         "request": {"role": "Data Analyst", "location": "Bangalore", "currency": "XYZ"}},
+        config=_thread_config(),
+    )
+    assert store.get(("preferences",), "default") is None

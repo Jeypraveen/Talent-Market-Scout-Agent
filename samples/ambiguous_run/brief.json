@@ -1,95 +1,93 @@
 {
-  "summary": "In Austin, Texas, 31 relevant postings were analysed out of 1,573 open market matches. The median salary is USD 123,909 per year with a band of USD 112,818 - USD 135,000 per year, based on 2 salaried postings. The hiring outlook is Competitive.",
+  "summary": "Caution: too few local postings were found, so the figures below cover Texas rather than only Austin, Texas. In Austin, Texas, 39 relevant postings were analysed out of 1,632 open market matches. Median salary is USD 135,000 per year, though compensation data comes from only one salaried posting. The hiring outlook is Competitive.",
   "insights": [
     {
       "key": "demand_volume",
-      "text": "31 relevant postings analysed out of 1,573 open market matches.",
+      "text": "39 relevant postings were analysed out of 1,632 open market matches.",
       "confidence": "High",
-      "n_postings": 31,
+      "n_postings": 39,
       "evidence_ids": [
-        "6000390924",
-        "5999307225",
-        "5998555187",
-        "5998545109",
-        "5998097841"
+        "6000488072",
+        "5998828794",
+        "5998828680",
+        "5998727785",
+        "5996789173"
       ],
       "evidence_urls": [
-        "https://www.adzuna.com/land/ad/6000390924",
-        "https://www.adzuna.com/details/5999307225",
-        "https://www.adzuna.com/land/ad/5998555187",
-        "https://www.adzuna.com/land/ad/5998545109",
-        "https://www.adzuna.com/details/5998097841"
+        "https://www.adzuna.com/land/ad/6000488072",
+        "https://www.adzuna.com/land/ad/5998828794",
+        "https://www.adzuna.com/land/ad/5998828680",
+        "https://www.adzuna.com/land/ad/5998727785",
+        "https://www.adzuna.com/land/ad/5996789173"
       ]
     },
     {
       "key": "compensation",
-      "text": "The median salary is USD 123,909 per year, with a salary band of USD 112,818 - USD 135,000 per year based on 2 salaried postings.",
+      "text": "Compensation data is based on a single salaried posting, with a median salary of USD 135,000 per year and a pay disclosure rate of 2.6%.",
       "confidence": "Low",
-      "n_postings": 2,
+      "n_postings": 1,
       "evidence_ids": [
-        "5989004465",
         "5975947797"
       ],
       "evidence_urls": [
-        "https://www.adzuna.com/details/5989004465",
         "https://www.adzuna.com/land/ad/5975947797"
       ]
     },
     {
       "key": "skills",
-      "text": "Top required skills are C++ (6 postings), Java (5 postings), Linux (5 postings), Python (5 postings), and 3GPP (3 postings).",
-      "confidence": "Medium",
-      "n_postings": 11,
+      "text": "The most frequently required skills are C (4 postings), C++ (4 postings), Java (3 postings), Linux (3 postings), and Python (3 postings).",
+      "confidence": "Low",
+      "n_postings": 8,
       "evidence_ids": [
-        "5998545109",
+        "6000488072",
+        "5996789173",
         "5996234281",
         "5993735106",
-        "5991300544",
         "5989978241"
       ],
       "evidence_urls": [
-        "https://www.adzuna.com/land/ad/5998545109",
+        "https://www.adzuna.com/land/ad/6000488072",
+        "https://www.adzuna.com/land/ad/5996789173",
         "https://www.adzuna.com/land/ad/5996234281",
         "https://www.adzuna.com/land/ad/5993735106",
-        "https://www.adzuna.com/land/ad/5991300544",
         "https://www.adzuna.com/land/ad/5989978241"
       ]
     },
     {
       "key": "employers",
-      "text": "Elastic is the top employer, accounting for 6 postings or 19.4% of the market.",
+      "text": "Levi, Ray & Shoup accounts for the largest share of postings, with 7 postings representing 17.9% of the sample.",
       "confidence": "High",
-      "n_postings": 31,
+      "n_postings": 39,
       "evidence_ids": [
-        "5993502921",
-        "5993502915",
-        "5993502454",
-        "5993502328",
-        "5993502319"
+        "5863093215",
+        "5863092989",
+        "5863092756",
+        "5863092512",
+        "5862367266"
       ],
       "evidence_urls": [
-        "https://www.adzuna.com/land/ad/5993502921",
-        "https://www.adzuna.com/land/ad/5993502915",
-        "https://www.adzuna.com/land/ad/5993502454",
-        "https://www.adzuna.com/land/ad/5993502328",
-        "https://www.adzuna.com/land/ad/5993502319"
+        "https://www.adzuna.com/land/ad/5863093215",
+        "https://www.adzuna.com/land/ad/5863092989",
+        "https://www.adzuna.com/land/ad/5863092756",
+        "https://www.adzuna.com/land/ad/5863092512",
+        "https://www.adzuna.com/land/ad/5862367266"
       ]
     }
   ],
   "recommendations": {
     "job_title": "Software Engineer",
-    "salary_band": "USD 112,818 - USD 135,000 per year",
+    "salary_band": "insufficient pay disclosure (1 salaried postings; median USD 135,000 per year)",
     "top_skills": [
+      "C",
       "C++",
       "Java",
       "Linux",
-      "Python",
-      "3GPP"
+      "Python"
     ]
   },
   "hiring_outlook": {
     "value": "Competitive",
-    "reason": "Rated Competitive based on 1,573 open market matches (high market demand) and only 6.5% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data."
+    "reason": "Rated Competitive with 2 of 4 demand-pressure signals firing (1,632 open market matches (high market demand); only 2.6% of postings disclosing pay); a demand-side proxy only, with no candidate-supply data."
   },
   "run_notes": {
     "questions_asked": [
@@ -100,36 +98,38 @@
       "Software Engineer",
       "Austin, Texas"
     ],
-    "postings_analysed": 31,
-    "open_jobs_count": 1573,
+    "postings_analysed": 39,
+    "open_jobs_count": 1632,
     "assumptions": [
-      "Search window covered postings up to 60 days old in Adzuna (US).",
-      "Excluded 29 Adzuna ML-predicted salary estimate(s) from compensation benchmarks.",
-      "23 of 31 analysed postings contained extractable candidate skills in their snippet."
+      "Retry 1 broadened title variants to Software Engineer, software developer, backend engineer (seniority dropped from search query; still applied in relevance screening).",
+      "Retry 2 widened location from 'Austin, Texas' to 'Texas' and extended recency window to 120 days.",
+      "Search window covered postings up to 120 days old in Adzuna (US).",
+      "Excluded 38 Adzuna ML-predicted salary estimate(s) from compensation benchmarks.",
+      "13 of 39 analysed postings contained extractable candidate skills in their snippet."
     ],
-    "retries_used": 0,
+    "retries_used": 2,
     "clarify_rounds_used": 1,
-    "llm_calls": 6,
-    "llm_tokens": 16318,
-    "broadened": false
+    "llm_calls": 10,
+    "llm_tokens": 22985,
+    "broadened": true
   },
   "ad_recommendations": {
     "top_title_phrasings": [
       [
         "software engineer",
-        7
+        8
       ],
       [
         "wireless software engineer",
         3
       ],
       [
-        "java software engineer",
-        1
+        "software engineers - remote",
+        3
       ]
     ],
-    "freshness_rate_7d": 0.452,
-    "employer_concentration": 0.194,
-    "pay_disclosure_share": 0.065
+    "freshness_rate_7d": 0.333,
+    "employer_concentration": 0.179,
+    "pay_disclosure_share": 0.026
   }
 }

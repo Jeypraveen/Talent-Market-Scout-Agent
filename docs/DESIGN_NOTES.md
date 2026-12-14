@@ -63,5 +63,5 @@ LangGraph inspects node function type annotations at compile time to inject the 
   - `Medium`: `n_postings >= 10`.
   - `Low`: `n_postings < 10`.
   - Each deterministic insight key (`demand_volume`, `compensation`, `skills`, `employers`) computes its own backing count `n` and up to 5 most-recent backing posting IDs and URLs (`analysis.insight_support`), independently audited by `scripts/verify_brief.py`.
-- **Hiring-outlook score (`analysis.hiring_outlook_value`):** Sums four binary demand indicators (`n_postings >= 50`, `top_employer_share >= 0.30`, `pay_disclosure_rate < 0.30`, `median_days_old <= 7`): score `0–1` → `Favourable`, `2` → `Competitive`, `3–4` → `Hard to fill`.
+- **Hiring-outlook score (`analysis.hiring_outlook_value`):** Sums four binary demand indicators (`max(open_jobs_count, n_postings) >= 500`, `top_employer_share >= 0.30`, `pay_disclosure_rate < 0.30`, `median_days_old <= 7`): score `0–1` → `Favourable`, `2` → `Competitive`, `3–4` (or `n_postings < 10`) → `Hard to fill`.
 - **Number-validation guard (`analysis.text_has_unauthorised_numbers`):** Recursively collects every numeric leaf across `facts` (plus `round(v * 100)` and `round(v * 100, 1)` for `[0, 1]` rates) and verifies every number `> 9` extracted from LLM prose matches an allowed value within `1%` relative tolerance.

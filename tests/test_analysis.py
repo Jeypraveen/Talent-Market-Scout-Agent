@@ -266,13 +266,36 @@ def test_number_guard_allows_digits_inside_known_skill_and_employer_names():
     assert a.text_has_unauthorised_numbers("Compensation reaches 1.6 million annually.", facts)
 
 
-def test_dedupe_collapses_same_company_title_and_description_across_locations():
+def test_dedupe_collapses_same_company_title_and_description_within_same_location():
     """M8: duplicate postings from the same employer with identical title and
-    description snippet across different borough strings collapse cleanly."""
+    description in the SAME city collapse, whereas distinct cities ('Pune' vs
+    'Delhi') are preserved as separate multi-site openings."""
     postings = [
-        {"id": "10", "title": "Business Analyst", "company": "Planview", "location": "Bangalore North", "description": "Own KPI dashboards and SQL pipelines."},
-        {"id": "11", "title": "Business Analyst", "company": "Planview", "location": "Bengaluru Urban", "description": "Own KPI dashboards and SQL pipelines."},
-        {"id": "12", "title": "Senior Business Analyst", "company": "Planview", "location": "Bengaluru Urban", "description": "Own KPI dashboards and SQL pipelines."},
+        {"id": "10", "title": "Business Analyst", "company": "Planview", "location": "Bangalore", "description": "Own KPI dashboards and SQL pipelines."},
+        {"id": "11", "title": "Business Analyst", "company": "Planview", "location": "Bangalore", "description": "Own KPI dashboards and SQL pipelines."},
+        {"id": "12", "title": "Business Analyst", "company": "Planview", "location": "Delhi", "description": "Own KPI dashboards and SQL pipelines."},
     ]
     deduped = a.dedupe_postings(postings)
     assert [p["id"] for p in deduped] == ["10", "12"]
+
+
+def test_min_salary_band_floor_and_tied_employer_medium_confidence():
+    """H2 + H3 + H8 + M7: fewer than 5 salaried postings reports insufficient
+    pay disclosure for an IQR band; a tied 2-posting employer leader gets at
+    most Medium confidence; outlook_reason counts X of 4 signals explicitly;
+    and single-employer dropped skills are recorded."""
+    postings = [
+        {"id": f"p{i}", "company": f"Co {i // 2}", "created": "2026-12-01T00:00:00+00:00",
+         "salary_min": 120000 if i < 2 else None, "salary_max": 140000 if i < 2 else None,
+         "salary_period": "annual", "salary_is_predicted": False}
+        for i in range(32)
+    ]
+    skills = {f"p{i}": (["SQL", "VendorTool"] if i < 2 else ["SQL"]) for i in range(32)}
+    facts = a.build_facts(postings, skills, open_jobs_count=200)
+    fmt = a.format_facts(facts, "USD")
+    sup = a.insight_support(facts, postings, skills)
+
+    assert fmt["salary_band"].startswith("insufficient pay disclosure (2 salaried postings")
+    assert a.confidence_tag(sup["employers"]["n"], sup["employers"]["consistency"]) == "Medium"
+    assert "1 of 4 demand-pressure signals firing" in a.outlook_reason(facts, fmt)
+    assert ("VendorTool", 2) in facts["single_employer_skills_dropped"]

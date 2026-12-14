@@ -300,8 +300,27 @@ def test_expanded_location_map_and_cross_country_collision_guards():
     assert map_location_to_country("Tbilisi, Georgia") is None
     assert map_location_to_country("Dublin, Ireland") is None
     assert query_location("Trichy, India") == "Trichy"
+    assert query_location("Pune, IN") == "Pune"
+    assert query_location("Berlin, DE") == "Berlin"
     assert query_location("Austin, Texas, USA") == "Austin, Texas"
     assert query_location("India") == ""
+
+
+def test_iso_country_code_disambiguation_and_us_city_names_matching_countries():
+    """H1 + M9: 'Pune, IN', 'Berlin, DE', 'Toronto, CA', 'Amsterdam, NL' must
+    resolve to their real countries instead of Indiana/Delaware/California/NL,
+    while 'Dublin, Ohio' and 'Peru, Indiana' still resolve to 'us'."""
+    assert map_location_to_country("Pune, IN") == "in"
+    assert map_location_to_country("Bangalore, IN") == "in"
+    assert map_location_to_country("Berlin, DE") == "de"
+    assert map_location_to_country("Toronto, CA") == "ca"
+    assert map_location_to_country("Amsterdam, NL") == "nl"
+    assert map_location_to_country("San Francisco, CA") == "us"
+    assert map_location_to_country("Indianapolis, IN") == "us"
+    assert map_location_to_country("Dublin, Ohio") == "us"
+    assert map_location_to_country("Peru, Indiana") == "us"
+    assert map_location_to_country("Panama City, Florida") == "us"
+    assert map_location_to_country("Remote") is None
 
 
 def test_corrupt_persisted_store_file_does_not_crash(monkeypatch, tmp_path):

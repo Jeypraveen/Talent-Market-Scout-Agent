@@ -58,5 +58,13 @@
   "llms": "LLMs",
   "gen ai": "Generative AI",
   "genai": "Generative AI",
-  "generative ai": "Generative AI"
+  "generative ai": "Generative AI",
+  "elastic search": "Elasticsearch",
+  "elasticsearch": "Elasticsearch",
+  "5g nr": "5G",
+  "5g": "5G",
+  "ms-excel": "Excel",
+  "data modelling": "Data Modeling",
+  "data modeling": "Data Modeling",
+  "postgres sql": "PostgreSQL"
 }

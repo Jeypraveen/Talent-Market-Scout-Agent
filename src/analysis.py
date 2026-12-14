@@ -55,7 +55,7 @@ def dedupe_postings(postings: list[dict]) -> list[dict]:
         triple = (norm_title, norm_company, norm_loc)
         if triple in seen_triples:
             continue
-        desc_triple = (norm_company, norm_title, norm_desc) if norm_desc else None
+        desc_triple = (norm_company, norm_title, norm_loc, norm_desc) if norm_desc else None
         if desc_triple and desc_triple in seen_desc_triples:
             continue
         if id_key:
@@ -134,7 +134,12 @@ def quartiles(values: list[float]) -> tuple[float, float, float]:
 
 def merge_skill_aliases(raw_skill: str) -> str:
     key = raw_skill.strip().lower()
-    return SKILL_ALIASES.get(key, raw_skill.strip())
+    if key in SKILL_ALIASES:
+        return SKILL_ALIASES[key]
+    dehyphen = key.replace("-", " ")
+    if dehyphen in SKILL_ALIASES:
+        return SKILL_ALIASES[dehyphen]
+    return raw_skill.strip()
 
 
 def count_skills(postings_skills: list[list[str]]) -> Counter:
@@ -234,8 +239,10 @@ def outlook_reason(facts: dict, fmt: dict) -> str:
         hits.append(f"only {fmt['pay_disclosure']} of postings disclosing pay")
     if facts["median_days_old"] <= 7:
         hits.append("a median posting age of 7 days or less")
-    why = " and ".join(hits) if hits else "no demand-pressure signal firing"
-    return (f"Rated {facts['hiring_outlook_value']} based on {why}; "
+    why = f"{len(hits)} of 4 demand-pressure signals firing"
+    if hits:
+        why += " (" + "; ".join(hits) + ")"
+    return (f"Rated {facts['hiring_outlook_value']} with {why}; "
             "a demand-side proxy only, with no candidate-supply data.")
 
 
@@ -278,6 +285,7 @@ def build_facts(
     median_days_old = median(ages_days) if ages_days else 999.0
 
     skill_counts = count_skills(list(postings_skills.values()))
+    single_employer_skills_dropped: list[tuple[str, int]] = []
     # A skill that only one employer's ads mention (e.g. a vendor's own product)
     # says little about the market, so when multiple employers exist in a >=10
     # posting sample, require 2+ distinct employers per lead skill.
@@ -293,6 +301,10 @@ def build_facts(
             if len(employers_per_skill.get(s.casefold(), set())) >= 2
         })
         if filtered_skills:
+            single_employer_skills_dropped = sorted(
+                [(s, c) for s, c in skill_counts.items() if s not in filtered_skills and c >= 2],
+                key=lambda kv: (-kv[1], kv[0].casefold()),
+            )[:5]
             skill_counts = filtered_skills
     top_skills = sorted(skill_counts.items(), key=lambda kv: (-kv[1], kv[0].casefold()))[:10]
 
@@ -315,6 +327,7 @@ def build_facts(
         "top_employer_share": round(top_employer_share, 3),
         "median_days_old": median_days_old,
         "top_skills": top_skills,
+        "single_employer_skills_dropped": single_employer_skills_dropped,
         "hiring_outlook_value": outlook_value,
         "ad_recommendations": ad_recommendations(postings, ages_days, top_employer_share, pay_disclosure_rate),
     }
@@ -384,20 +397,27 @@ def convert_facts_currency(facts: dict, from_currency: str, to_currency: str, ra
     return updated
 
 
+MIN_BAND_SAMPLE = 5
+
+
 def format_facts(facts: dict, currency: str) -> dict:
     """Human-readable version of the facts JSON (strings only)."""
-    has_pay = facts["n_salaried_non_predicted"] > 0
+    n_pay = facts["n_salaried_non_predicted"]
+    has_pay = n_pay > 0
     employers = facts.get("top_employers") or [("n/a", 0)]
+    if n_pay >= MIN_BAND_SAMPLE:
+        band_str = f"{format_money(facts['q1_salary'], currency)} - {format_money(facts['q3_salary'], currency)} per year"
+    elif has_pay:
+        band_str = f"insufficient pay disclosure ({n_pay} salaried postings; median {format_money(facts['median_salary'], currency)} per year)"
+    else:
+        band_str = "not available"
     return {
         "postings_analysed": str(facts["n_postings"]),
         "open_jobs": f"{facts['open_jobs_count']:,}",
-        "salaried_postings": str(facts["n_salaried_non_predicted"]),
+        "salaried_postings": str(n_pay),
         "pay_disclosure": format_pct(facts["pay_disclosure_rate"]),
         "median_salary": f"{format_money(facts['median_salary'], currency)} per year" if has_pay else "not available",
-        "salary_band": (
-            f"{format_money(facts['q1_salary'], currency)} - {format_money(facts['q3_salary'], currency)} per year"
-            if has_pay else "not available"
-        ),
+        "salary_band": band_str,
         "top_employer": employers[0][0],
         "top_employer_postings": str(employers[0][1]),
         "top_employer_share": format_pct(facts["top_employer_share"]),
@@ -416,23 +436,34 @@ def template_insight_texts(fmt: dict) -> dict[str, str]:
     skills = ", ".join(s.split(" (")[0] for s in fmt["top_skills"][:3]) or "none identified"
     age = (f"the median posting is {fmt['median_posting_age']} old"
            if fmt["median_posting_age"] != "not available" else "posting dates are not available")
+    has_full_band = not fmt["salary_band"].startswith(("not available", "insufficient"))
+    if fmt["median_salary"] == "not available":
+        comp_text = "No analysed posting disclosed a real, non-predicted salary, so no pay range can be given."
+    elif has_full_band:
+        comp_text = (
+            f"Only {fmt['pay_disclosure']} of postings disclose real pay ({fmt['salaried_postings']} postings). "
+            f"Among them the median is {fmt['median_salary']} and the interquartile range spans {fmt['salary_band']}."
+        )
+    else:
+        comp_text = (
+            f"Only {fmt['pay_disclosure']} of postings disclose real pay ({fmt['salaried_postings']} postings), "
+            f"yielding a directional median of {fmt['median_salary']} ({fmt['salary_band']})."
+        )
+    emp_text = (
+        f"The largest single employer in the sample, {fmt['top_employer']}, accounts for {fmt['top_employer_share']} "
+        f"of analysed postings ({fmt['top_employer_postings']} postings)."
+        if fmt["top_employer"] != "n/a"
+        else "No employer data was available across zero retrieved postings."
+    )
     return {
         "demand_volume": (
             f"{fmt['postings_analysed']} relevant postings were analysed out of {fmt['open_jobs']} open jobs "
             f"matching the search; {age} and "
             f"{fmt['posted_last_7_days']} were posted in the last 7 days."
         ),
-        "compensation": (
-            f"Only {fmt['pay_disclosure']} of postings disclose real pay ({fmt['salaried_postings']} postings). "
-            f"Among them the median is {fmt['median_salary']} and the interquartile range spans {fmt['salary_band']}."
-            if fmt["median_salary"] != "not available"
-            else "No analysed posting disclosed a real, non-predicted salary, so no pay range can be given."
-        ),
+        "compensation": comp_text,
         "skills": f"The most requested skills are {skills}.",
-        "employers": (
-            f"The largest single employer, {fmt['top_employer']}, accounts for {fmt['top_employer_share']} "
-            f"of postings ({fmt['top_employer_postings']} postings)."
-        ),
+        "employers": emp_text,
     }
 
 
@@ -456,9 +487,12 @@ def insight_support(facts: dict, postings: list[dict], skills: dict[str, list[st
         if top3 & {merge_skill_aliases(s).casefold() for s in skills.get(p["id"], []) if s.strip()}
     ]
 
-    # Employers: the top employer's own postings are the evidence; the claim
-    # (how concentrated hiring is) rests on every analysed posting.
-    top_name = (facts.get("top_employers") or [(None, 0)])[0][0]
+    # Employers: the top employer's own postings are the evidence; require a
+    # clear non-tied leader with >=3 postings before rating consistency 1.0 (High).
+    emp_list = facts.get("top_employers") or []
+    top_name = emp_list[0][0] if emp_list else None
+    emp_counts = [c for _, c in emp_list]
+    clear_leader = bool(emp_counts) and emp_counts[0] >= 3 and (len(emp_counts) == 1 or emp_counts[0] > emp_counts[1])
     employer_posts = [p for p in postings if top_name and p.get("company") == top_name]
 
     n = len(postings)
@@ -467,7 +501,7 @@ def insight_support(facts: dict, postings: list[dict], skills: dict[str, list[st
         "compensation": {"n": len(pay_posts), "consistency": 1.0, "evidence": newest(pay_posts), "evidence_pool": pay_posts},
         "skills": {"n": len(skill_posts), "consistency": (len(skill_posts) / n) if n else 0.0,
                    "evidence": newest(skill_posts), "evidence_pool": skill_posts},
-        "employers": {"n": n, "consistency": 1.0, "evidence": newest(employer_posts), "evidence_pool": employer_posts},
+        "employers": {"n": n, "consistency": 1.0 if clear_leader else 0.0, "evidence": newest(employer_posts), "evidence_pool": employer_posts},
     }
 
 

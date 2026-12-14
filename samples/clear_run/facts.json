@@ -1,20 +1,16 @@
 {
-  "as_of_utc": "2026-12-14T12:13:09.452128+00:00",
-  "n_postings": 43,
-  "n_postings_with_skills": 14,
+  "as_of_utc": "2026-12-14T12:55:07.981580+00:00",
+  "n_postings": 37,
+  "n_postings_with_skills": 15,
   "open_jobs_count": 292,
-  "median_salary": 1100000.0,
-  "q1_salary": 900000.0,
-  "q3_salary": 1450000.0,
-  "n_salaried_non_predicted": 7,
+  "median_salary": 950000.0,
+  "q1_salary": 750000.0,
+  "q3_salary": 1100000.0,
+  "n_salaried_non_predicted": 5,
   "n_salary_predicted": 0,
   "n_salary_outliers_excluded": 0,
-  "pay_disclosure_rate": 0.163,
+  "pay_disclosure_rate": 0.135,
   "top_employers": [
-    [
-      "Eurofins GSC IT DC",
-      2
-    ],
     [
       "HyrHub",
       2
@@ -24,23 +20,41 @@
       2
     ],
     [
-      "Smiths Detection",
-      2
+      "7-Eleven Global Solution Center \u2013 India",
+      1
     ],
     [
-      "7-Eleven Global Solution Center \u2013 India",
+      "Aditi Tech Consulting Private Limited",
+      1
+    ],
+    [
+      "Cross Border Talents",
       1
     ]
   ],
-  "top_employer_share": 0.047,
-  "median_days_old": 24,
+  "top_employer_share": 0.054,
+  "median_days_old": 25,
   "top_skills": [
     [
       "SQL",
-      7
+      6
+    ],
+    [
+      "Data Science",
+      3
     ],
     [
       "Python",
+      2
+    ]
+  ],
+  "single_employer_skills_dropped": [
+    [
+      "Clinical Data Analysis",
+      2
+    ],
+    [
+      "Statistics",
       2
     ]
   ],
@@ -53,16 +67,16 @@
       ],
       [
         "senior data analyst",
-        9
+        5
       ],
       [
         "ai data analyst",
         2
       ]
     ],
-    "freshness_rate_7d": 0.163,
-    "employer_concentration": 0.047,
-    "pay_disclosure_share": 0.163
+    "freshness_rate_7d": 0.135,
+    "employer_concentration": 0.054,
+    "pay_disclosure_share": 0.135
   },
   "currency": "INR"
 }

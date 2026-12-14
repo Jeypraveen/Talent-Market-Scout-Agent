@@ -91,3 +91,33 @@ class BriefWording(BaseModel):
     recommended_salary_band: str = Field(default="", description="Optional; code stamps the formatted IQR band")
     recommended_top_skills: list[str] = Field(default_factory=list, description="Optional; code stamps top 5 skills")
     hiring_outlook_reason: str = Field(default="", description="Optional; code stamps deterministic outlook_reason")
+
+
+class ValidatedInsight(BaseModel):
+    key: Literal["demand_volume", "compensation", "skills", "employers"]
+    text: str
+    confidence: Literal["High", "Medium", "Low"]
+    n_postings: int = Field(ge=0)
+    evidence_ids: list[str] = Field(default_factory=list)
+    evidence_urls: list[str] = Field(default_factory=list)
+
+
+class ValidatedRecommendation(BaseModel):
+    job_title: str
+    salary_band: str
+    top_skills: list[str] = Field(default_factory=list)
+
+
+class ValidatedHiringOutlook(BaseModel):
+    value: Literal["Favourable", "Competitive", "Hard to fill"]
+    reason: str
+
+
+class ValidatedBrief(BaseModel):
+    """Full assembled brief validated through Pydantic v2 before exiting write_brief."""
+    summary: str
+    insights: list[ValidatedInsight]
+    recommendations: ValidatedRecommendation
+    hiring_outlook: ValidatedHiringOutlook
+    run_notes: dict
+    ad_recommendations: dict = Field(default_factory=dict)

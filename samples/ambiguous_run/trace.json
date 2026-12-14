@@ -81,6 +81,47 @@
   {
     "step": 8,
     "node": [
+      "broaden_search"
+    ],
+    "changed_fields": [
+      "retry_count",
+      "run_notes"
+    ]
+  },
+  {
+    "step": 9,
+    "node": [
+      "fetch_postings"
+    ],
+    "changed_fields": [
+      "run_notes"
+    ]
+  },
+  {
+    "step": 10,
+    "node": [
+      "broaden_search"
+    ],
+    "changed_fields": [
+      "search_plan",
+      "retry_count",
+      "run_notes"
+    ]
+  },
+  {
+    "step": 11,
+    "node": [
+      "fetch_postings"
+    ],
+    "changed_fields": [
+      "postings",
+      "posting_skills",
+      "run_notes"
+    ]
+  },
+  {
+    "step": 12,
+    "node": [
       "analyse_batch"
     ],
     "changed_fields": [
@@ -88,7 +129,7 @@
     ]
   },
   {
-    "step": 9,
+    "step": 13,
     "node": [
       "merge_analysis"
     ],
@@ -98,7 +139,7 @@
     ]
   },
   {
-    "step": 10,
+    "step": 14,
     "node": [
       "write_brief"
     ],
@@ -108,14 +149,14 @@
     ]
   },
   {
-    "step": 11,
+    "step": 15,
     "node": [
       "remember_preferences"
     ],
     "changed_fields": []
   },
   {
-    "step": 12,
+    "step": 16,
     "node": [
       "finalize"
     ],

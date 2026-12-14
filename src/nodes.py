@@ -20,8 +20,10 @@ from typing import Any, Optional
 from langgraph.store.base import BaseStore
 from langgraph.types import interrupt
 
-from src.config import COUNTRY_CURRENCY, FX_RATES_AS_OF, map_location_to_country, query_location
-from src.schemas import AnswerAssessment, BriefWording, ClarifyingQuestions, PostingExtractionBatch, RoleSynonyms
+from src.config import COUNTRY_CURRENCY, FX_RATES_AS_OF, USD_EXCHANGE_RATES, map_location_to_country, query_location
+from src.schemas import (
+    AnswerAssessment, BriefWording, ClarifyingQuestions, PostingExtractionBatch, RoleSynonyms, ValidatedBrief,
+)
 from src.state import AgentState
 
 MAX_CLARIFY_ROUNDS = 2
@@ -177,11 +179,11 @@ def recall_preferences(state: AgentState, store: Optional[BaseStore] = None) -> 
 
 def remember_preferences(state: AgentState, store: Optional[BaseStore] = None) -> dict:
     """Stretch goal: persist the currency used this run for next time.
-    No-op if no store is configured or no currency was ever set."""
+    No-op if no store is configured or currency is unset/unrecognised."""
     if store is None:
         return {}
-    currency = state["request"].get("currency")
-    if not currency:
+    currency = (state["request"].get("currency") or "").strip().upper()
+    if not currency or currency not in USD_EXCHANGE_RATES:
         return {}
     from src.config import STORE_KEY, STORE_NAMESPACE, save_persisted_store
     store.put(STORE_NAMESPACE, STORE_KEY, {"currency": currency})
@@ -302,26 +304,29 @@ def route_after_validate(state: AgentState) -> str:
 
 
 def plan_search(state: AgentState) -> dict:
-    """Step 3a. Draft a simple search plan. No LLM call needed for this
-    simple a plan — title variants are derived deterministically from the
-    request; Phase 2 can hand this to the LLM for richer variants without
-    changing the node's output contract."""
+    """Step 3a. Draft the initial search plan from the clarified request,
+    seeding built-in role synonyms when available so the bound model has
+    concrete title variants to select from on turn 1."""
     request = state["request"]
     role = request.get("role", "").strip()
     seniority = request.get("seniority")
     country_code = map_location_to_country(request.get("location", ""))
     if country_code is None:
-        # Edge case: unsupported location. Don't crash — plan with no country
-        # and let fetch_postings surface a clear message in run_notes.
         country_code = ""
 
-    title_variants = [role] if role else []
-    if seniority:
+    title_variants: list[str] = []
+    if seniority and role:
         title_variants.append(f"{seniority} {role}".strip())
+    if role:
+        title_variants.append(role)
+        for syn in _BUILTIN_ROLE_SYNONYMS.get(role.lower(), [])[:2]:
+            if syn not in title_variants:
+                title_variants.append(syn)
+    title_variants = list(dict.fromkeys(title_variants)) or [role]
 
     return {
         "search_plan": {
-            "title_variants": title_variants or [role],
+            "title_variants": title_variants,
             "location_query": query_location(request.get("location", "")),
             "max_days_old": 60,
             "target_count": 30,
@@ -430,8 +435,8 @@ def _extract_relevance_and_skills(
     # serialize 25-item extraction chunks on Groq instead of firing 4 chunks at
     # once into the same 60-second TPM bucket.
     provider = (os.environ.get("LLM_PROVIDER") or "gemini").lower()
-    is_groq = llm is None and (provider == "groq" or bool(os.environ.get("GROQ_API_KEY")))
-    extract_chunk_size = min(batch_size(), 25) if (llm is None and provider == "groq") else batch_size()
+    is_groq = llm is None and provider == "groq"
+    extract_chunk_size = min(batch_size(), 25) if is_groq else batch_size()
     chunks = [c for c in _chunk(postings, extract_chunk_size) if c]
     out: dict[str, Any] = {}
     if len(chunks) == 1 or is_groq:
@@ -525,15 +530,25 @@ def _tool_calling_fetch(plan: dict, llm: Any = None, run_notes: Optional[dict] =
                 "Model emitted no tool call; executed the drafted search plan directly."
             ]
     for raw_call in tool_calls:
-        # Clamp country_code to the mapped plan country so a model hallucination
-        # cannot query the wrong country endpoint or inject arbitrary URL segments.
+        # Clamp country_code, location, recency, and page bounds to the search
+        # plan so a hallucinated tool call cannot search a different city/role.
         tool_call = dict(raw_call)
         args = dict(tool_call.get("args") or {})
         if plan_cc:
             args["country_code"] = plan_cc
-        args.setdefault("title", (plan.get("title_variants") or [""])[0])
-        args.setdefault("location", plan.get("location_query", ""))
-        args.setdefault("max_days_old", plan.get("max_days_old", 60))
+        variants = plan.get("title_variants") or [""]
+        allowed_lower = {v.lower(): v for v in variants if v}
+        chosen_title = str(args.get("title") or "").strip()
+        if not chosen_title or (allowed_lower and chosen_title.lower() not in allowed_lower):
+            args["title"] = variants[0]
+        args["location"] = plan.get("location_query", "")
+        args["max_days_old"] = int(plan.get("max_days_old", 60))
+        try:
+            raw_page = int(args.get("page", 1))
+        except (TypeError, ValueError):
+            raw_page = 1
+        args["page"] = min(max(raw_page, 1), 5)
+        args["results_per_page"] = min(max(int(args.get("results_per_page", 50) or 50), 1), 50)
         tool_call["args"] = args
         try:
             tool_message = adzuna_search.invoke(tool_call)
@@ -856,6 +871,10 @@ def write_brief(state: AgentState, llm: Any = None) -> dict:
             _add_note(
                 f"{n_sk} of {facts['n_postings']} analysed postings contained extractable candidate skills in their snippet."
             )
+    dropped_single = facts.get("single_employer_skills_dropped") or []
+    if dropped_single:
+        dropped_desc = ", ".join(f"{s} ({c})" for s, c in dropped_single)
+        _add_note(f"Excluded single-employer skills from lead ranking (require 2+ employers): {dropped_desc}.")
 
     # The model only ever sees these ready-formatted strings ("11.9%",
     # "INR 1,100,000 per year"), so the brief never shows raw ratios.
@@ -974,7 +993,7 @@ def write_brief(state: AgentState, llm: Any = None) -> dict:
         if not job_title.lower().startswith(sen.lower()):
             job_title = f"{sen} {job_title}".strip()
 
-    brief = {
+    raw_brief = {
         "summary": wording["summary"],
         "insights": insights,
         "recommendations": {
@@ -987,11 +1006,9 @@ def write_brief(state: AgentState, llm: Any = None) -> dict:
             "reason": outlook_reason(facts, fmt),
         },
         "run_notes": run_notes,
-        # Differentiator: real-data-only ad-planning stats, carried straight
-        # from the facts JSON — never passed through the LLM, so there is
-        # nothing here for it to invent or get wrong.
         "ad_recommendations": facts.get("ad_recommendations", {}),
     }
+    brief = ValidatedBrief.model_validate(raw_brief).model_dump()
     return {"brief": brief, "run_notes": run_notes}
 
 

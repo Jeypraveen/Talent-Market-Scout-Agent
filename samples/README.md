@@ -2,8 +2,8 @@
 
 Both sample directories contain unedited single-run CLI outputs (`main.py --trace`) executed against Groq (`openai/gpt-oss-120b`) and the Adzuna Jobs API, verified across all 42 checks by `scripts/verify_brief.py`:
 
-- `clear_run/` (`"Data Analyst"`, `"Bangalore"`): passes straight through without pausing (43 relevant postings out of 292 open jobs, median `INR 1,100,000 per year`, IQR `INR 900,000 - INR 1,450,000 per year` across 7 salaried postings, top candidate skills `SQL` and `Python`).
-- `ambiguous_run/` (`"Engineer"`, `"Texas"`): pauses at `interrupt()` with two clarifying questions (engineering discipline and Texas city/metro), resumes on the same `thread_id` with `"Software Engineer"` and `"Austin, Texas"`, updates `request` to `"Software Engineer"` in `"Austin, Texas"`, and analyses 31 relevant Austin postings out of 1,573 open jobs (median `USD 123,909 per year`, IQR `USD 112,818 - USD 135,000 per year` across 2 non-predicted salaried postings, top multi-employer candidate skills `C++`, `Java`, `Linux`, `Python`, and `3GPP`).
+- `clear_run/` (`"Data Analyst"`, `"Bangalore"`): passes straight through without pausing (37 relevant postings out of 292 open jobs, median `INR 950,000 per year`, IQR `INR 750,000 - INR 1,100,000 per year` across 5 salaried postings, top candidate skills `SQL`, `Data Science`, and `Python`).
+- `ambiguous_run/` (`"Engineer"`, `"Texas"`): pauses at `interrupt()` with two clarifying questions (engineering discipline and Texas city/metro), resumes on the same `thread_id` with `"Software Engineer"` and `"Austin, Texas"`, updates `request` to `"Software Engineer"` in `"Austin, Texas"`, and analyses 39 relevant postings out of 1,632 open jobs (`1` non-predicted salaried posting at `USD 135,000 per year`, explicitly flagged as insufficient pay disclosure for an IQR band; top multi-employer candidate skills `C`, `C++`, `Java`, `Linux`, and `Python`).
 
 ## Visual Sample Preview (`clear_run`: Data Analyst, Bangalore)
 

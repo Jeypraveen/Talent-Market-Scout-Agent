@@ -2,115 +2,105 @@
   "5975947797": [
     "TypeScript"
   ],
+  "5977900144": [],
   "5996234281": [
     "Java"
   ],
   "5989975507": [
     "C++",
+    "C",
     "Python",
     "4G LTE",
     "5G NR",
-    "3GPP",
-    "Linux"
+    "3GPP"
   ],
   "5993735106": [
     "C++",
+    "C",
     "Python",
+    "Linux",
     "4G LTE",
-    "5G NR",
-    "Linux"
+    "5G NR"
   ],
   "5989978241": [
     "C++",
-    "Python",
-    "Linux"
-  ],
-  "5988076392": [
-    "C++",
-    "Machine Learning",
-    "High Frequency Trading"
-  ],
-  "5998555187": [
-    "Google Cloud Platform"
-  ],
-  "5963697715": [
-    "C++",
     "C",
     "Python",
     "Linux",
-    "3GPP",
     "PHY",
     "MAC",
-    "RLC"
+    "RLC",
+    "PDCP",
+    "RRC",
+    "NAS"
   ],
-  "5993502239": [],
-  "6000390924": [
-    "Oracle Cloud Infrastructure"
-  ],
-  "5991300544": [
-    "Java"
-  ],
-  "5951288642": [
-    "Identity & Access Management"
-  ],
-  "5929536486": [
-    "Java",
-    "Oracle Cloud Infrastructure"
-  ],
-  "5990067081": [
-    "NetSuite"
-  ],
-  "5993502454": [
-    "Elastic Search"
-  ],
-  "5993502328": [
-    "Elastic Search",
-    "IAM"
-  ],
-  "5993502250": [
-    "Elastic Search",
-    "Serverless"
-  ],
-  "5993502921": [
-    "Elastic Search",
-    "Billing"
-  ],
-  "5993502915": [
-    "Elastic Search",
-    "Storage Engine"
-  ],
-  "5963355421": [],
-  "5959294254": [],
-  "5989004465": [
-    "React"
-  ],
-  "5964988857": [],
-  "5989972318": [
-    "Java",
-    "React",
-    "LLM",
-    "APIs",
-    "AI frameworks"
-  ],
-  "5998545109": [
-    "Java",
-    "Google Cloud Platform"
-  ],
-  "5960432083": [
-    "C++",
+  "5994174524": [],
+  "5977898563": [],
+  "5849628555": [],
+  "5989969751": [
     "C",
-    "Python",
     "Linux",
-    "5G",
-    "4G LTE",
-    "3GPP"
+    "PCI Express"
   ],
-  "5993502319": [
-    "CI/CD",
-    "Elastic Search"
+  "5989970167": [
+    "React.js",
+    "JavaScript",
+    "HTML5",
+    "CSS3",
+    "Redux",
+    "Flux",
+    "Git",
+    "Webpack",
+    "Babel",
+    "NPM"
   ],
-  "5980531765": [],
-  "5999307225": [],
-  "5966895741": [],
-  "5998097841": []
+  "5998828794": [],
+  "5977899075": [],
+  "5863093215": [],
+  "5863092756": [],
+  "5863092989": [],
+  "5977494866": [
+    "Java",
+    "Agile",
+    "Continuous Integration",
+    "Continuous Delivery",
+    "Test-Driven Development"
+  ],
+  "5996370863": [],
+  "5998828680": [
+    "SharePoint",
+    "Power Platform"
+  ],
+  "5893384740": [],
+  "5992672821": [],
+  "5989969575": [],
+  "5960758520": [
+    "MSP microcontrollers"
+  ],
+  "6000488072": [
+    "Java",
+    "Spring Boot",
+    "Microservices",
+    "AWS"
+  ],
+  "5954920193": [],
+  "5965013914": [],
+  "5972180668": [],
+  "5991432659": [],
+  "5998727785": [],
+  "5914503620": [],
+  "5996789173": [
+    "C++"
+  ],
+  "5862367266": [],
+  "5862367252": [],
+  "5862367222": [],
+  "5994772122": [],
+  "5994772126": [],
+  "5994772110": [],
+  "5988225894": [
+    "Fivetran",
+    "dbt"
+  ],
+  "5863092512": []
 }

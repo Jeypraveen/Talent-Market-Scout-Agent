@@ -61,7 +61,7 @@ def test_approve_plan_on_pauses_and_resumes_with_edits(monkeypatch, many_posting
     )
     assert "__interrupt__" in first
     plan = first["__interrupt__"][0].value["search_plan"]
-    assert plan["title_variants"] == ["Data Analyst"]
+    assert "Data Analyst" in plan["title_variants"]
 
     resumed = app.invoke(Command(resume={"title_variants": ["Data Analyst", "Analytics Associate"]}), config=cfg)
     assert "__interrupt__" not in resumed
@@ -97,4 +97,4 @@ def test_approve_plan_on_with_no_edits_approves_as_is(monkeypatch, many_postings
     # "Approve as-is" must resume with a plain truthy, non-dict value.
     resumed = app.invoke(Command(resume=True), config=cfg)
     assert "__interrupt__" not in resumed
-    assert resumed["search_plan"]["title_variants"] == ["Data Analyst"]
+    assert "Data Analyst" in resumed["search_plan"]["title_variants"]

@@ -1,96 +1,89 @@
 {
-  "as_of_utc": "2026-12-14T12:20:02.582496+00:00",
-  "n_postings": 31,
-  "n_postings_with_skills": 23,
-  "open_jobs_count": 1573,
-  "median_salary": 123909.25,
-  "q1_salary": 112818.5,
+  "as_of_utc": "2026-12-14T12:57:49.220506+00:00",
+  "n_postings": 39,
+  "n_postings_with_skills": 13,
+  "open_jobs_count": 1632,
+  "median_salary": 135000.0,
+  "q1_salary": 135000.0,
   "q3_salary": 135000.0,
-  "n_salaried_non_predicted": 2,
-  "n_salary_predicted": 29,
+  "n_salaried_non_predicted": 1,
+  "n_salary_predicted": 38,
   "n_salary_outliers_excluded": 0,
-  "pay_disclosure_rate": 0.065,
+  "pay_disclosure_rate": 0.026,
   "top_employers": [
     [
-      "Elastic",
-      6
+      "Levi, Ray & Shoup",
+      7
     ],
     [
-      "Oracle Corporation",
+      "SpaceX",
+      5
+    ],
+    [
+      "DataAnnotation",
+      4
+    ],
+    [
+      "Judge Group, Inc.",
+      4
+    ],
+    [
+      "Housecall Pro",
       3
-    ],
-    [
-      "Apex Systems",
-      2
-    ],
-    [
-      "Charles Schwab",
-      2
-    ],
-    [
-      "Emerson",
-      2
     ]
   ],
-  "top_employer_share": 0.194,
-  "median_days_old": 9,
+  "top_employer_share": 0.179,
+  "median_days_old": 11,
   "top_skills": [
     [
+      "C",
+      4
+    ],
+    [
       "C++",
-      6
+      4
     ],
     [
       "Java",
-      5
+      3
     ],
     [
       "Linux",
-      5
+      3
     ],
     [
       "Python",
-      5
-    ],
-    [
-      "3GPP",
       3
     ],
     [
       "4G LTE",
-      3
-    ],
-    [
-      "5G NR",
       2
     ],
     [
-      "C",
-      2
-    ],
-    [
-      "React",
+      "5G",
       2
     ]
   ],
+  "single_employer_skills_dropped": [],
   "hiring_outlook_value": "Competitive",
   "ad_recommendations": {
     "top_title_phrasings": [
       [
         "software engineer",
-        7
+        8
       ],
       [
         "wireless software engineer",
         3
       ],
       [
-        "java software engineer",
-        1
+        "software engineers - remote",
+        3
       ]
     ],
-    "freshness_rate_7d": 0.452,
-    "employer_concentration": 0.194,
-    "pay_disclosure_share": 0.065
+    "freshness_rate_7d": 0.333,
+    "employer_concentration": 0.179,
+    "pay_disclosure_share": 0.026
   },
   "currency": "USD"
 }

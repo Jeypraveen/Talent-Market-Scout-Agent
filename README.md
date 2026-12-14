@@ -3,7 +3,7 @@
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-1E3A5F)
 ![LangGraph 0.6](https://img.shields.io/badge/LangGraph-0.6.11-1D4ED8)
 ![LangChain 0.3](https://img.shields.io/badge/LangChain-0.3.30-0F766E)
-![Offline Tests](https://img.shields.io/badge/Offline_Tests-81_Passing-15803D)
+![Offline Tests](https://img.shields.io/badge/Offline_Tests-84_Passing-15803D)
 ![License: MIT](https://img.shields.io/badge/License-MIT-475569)
 
 A human-in-the-loop LangGraph and LangChain agent that transforms a hiring request into an evidence-backed talent market brief (open job volume, verified non-predicted compensation benchmarks, most-requested skills, and hiring difficulty) computed deterministically from live Adzuna job postings.
@@ -190,7 +190,7 @@ Each field in `AgentState` (`src/state.py`) declares an explicit reducer policy 
 | `AnswerAssessment` | `validate_answers` | Evaluates whether answers resolve ambiguity and extracts `resolved_role` / `resolved_location`. |
 | `PostingExtractionBatch` | `fetch_postings` | Classifies per-posting `is_relevant` (honouring seniority & remote filters) and extracts canonical skill mentions in bounded 50-posting chunks. |
 | `RoleSynonyms` | `broaden_search` | Generates 2-3 alternative job-board title synonyms on retry 1 when an unseen role yields fewer than 30 relevant postings. |
-| `BriefWording` | `write_brief` | Drafts executive prose strictly from pre-formatted strings (`format_facts`); never supplies counts, outlook reasons, confidence tags, or evidence URLs. |
+| `ValidatedBrief` | `write_brief` | Validates the complete assembled brief (`summary`, `insights`, `recommendations`, `hiring_outlook`, `run_notes`) through Pydantic v2 before returning. |
 
 #### Confidence Tag Thresholds (`src/analysis.py`)
 
@@ -345,12 +345,12 @@ Both directories under [`samples/`](samples/) contain single-run live CLI output
 | **Initial Request** | `"Data Analyst"`, `"Bangalore"` | `"Engineer"`, `"Texas"` |
 | **HITL Pause Triggered?** | No (0 questions asked) | Yes (2 questions asked; resumed on same `thread_id`) |
 | **Clarified Scope** | `Data Analyst`, `Bangalore` (`in`) | `Software Engineer`, `Austin, Texas` (`us`) |
-| **Adzuna Open Jobs / Analysed** | `292` open / `43` relevant analysed | `1,573` open / `31` relevant analysed |
-| **Non-Predicted Salaried Postings** | `7` disclosed (`16.3%`, `0` predicted) | `2` disclosed (`6.5%`, `29` predicted excluded) |
-| **Median Annual Salary** | `INR 1,100,000 per year` | `USD 123,909 per year` |
-| **Recommended Band (IQR)** | `INR 900,000 - INR 1,450,000 per year` | `USD 112,818 - USD 135,000 per year` |
-| **Top Skills Extracted** | `SQL`, `Python` | `C++`, `Java`, `Linux`, `Python`, `3GPP` |
-| **Hiring Outlook** | `Favourable` | `Competitive` |
+| **Adzuna Open Jobs / Analysed** | `292` open / `37` relevant analysed | `1,632` open / `39` relevant analysed |
+| **Non-Predicted Salaried Postings** | `5` disclosed (`13.5%`, `0` predicted) | `1` disclosed (`2.6%`, `38` predicted excluded) |
+| **Median Annual Salary** | `INR 950,000 per year` | `USD 135,000 per year` |
+| **Recommended Band (IQR)** | `INR 750,000 - INR 1,100,000 per year` | `insufficient pay disclosure (<5 salaried postings)` |
+| **Top Skills Extracted** | `SQL`, `Data Science`, `Python` | `C`, `C++`, `Java`, `Linux`, `Python` |
+| **Hiring Outlook** | `Favourable` (`1 of 4` pressure signals) | `Competitive` (`2 of 4` pressure signals) |
 
 ### Sample Output Views (`samples/clear_run`: Data Analyst, Bangalore)
 
@@ -376,23 +376,23 @@ Both directories under [`samples/`](samples/) contain single-run live CLI output
 # Talent Market Brief: Software Engineer - Austin, Texas
 
 ## Summary
-In Austin, Texas, 31 relevant postings were analysed out of 1,573 open market matches. The median salary is USD 123,909 per year with a band of USD 112,818 - USD 135,000 per year, based on 2 salaried postings. The hiring outlook is Competitive.
+Caution: too few local postings were found, so the figures below cover Texas rather than only Austin, Texas. In Austin, Texas, 39 relevant postings were analysed out of 1,632 open market matches. Median salary is USD 135,000 per year, though compensation data comes from only one salaried posting. The hiring outlook is Competitive.
 
 ## Insights
-- **[High]** 31 relevant postings analysed out of 1,573 open market matches. _(based on 31 postings)_
-  - Evidence: [1](https://www.adzuna.com/land/ad/6000390924), [2](https://www.adzuna.com/details/5999307225), [3](https://www.adzuna.com/land/ad/5998555187), [4](https://www.adzuna.com/land/ad/5998545109), [5](https://www.adzuna.com/details/5998097841)
-- **[Low]** The median salary is USD 123,909 per year, with a salary band of USD 112,818 - USD 135,000 per year based on 2 salaried postings. _(based on 2 postings)_
-  - Evidence: [1](https://www.adzuna.com/details/5989004465), [2](https://www.adzuna.com/land/ad/5975947797)
-- **[Medium]** Top required skills are C++ (6 postings), Java (5 postings), Linux (5 postings), Python (5 postings), and 3GPP (3 postings). _(based on 11 postings)_
-  - Evidence: [1](https://www.adzuna.com/land/ad/5998545109), [2](https://www.adzuna.com/land/ad/5996234281), [3](https://www.adzuna.com/land/ad/5993735106), [4](https://www.adzuna.com/land/ad/5991300544), [5](https://www.adzuna.com/land/ad/5989978241)
+- **[High]** 39 relevant postings were analysed out of 1,632 open market matches. _(based on 39 postings)_
+  - Evidence: [1](https://www.adzuna.com/land/ad/6000488072), [2](https://www.adzuna.com/land/ad/5998828794), [3](https://www.adzuna.com/land/ad/5998828680), [4](https://www.adzuna.com/land/ad/5998727785), [5](https://www.adzuna.com/land/ad/5996789173)
+- **[Low]** Compensation data is based on a single salaried posting, with a median salary of USD 135,000 per year and a pay disclosure rate of 2.6%. _(based on 1 postings)_
+  - Evidence: [1](https://www.adzuna.com/land/ad/5975947797)
+- **[Low]** The most frequently required skills are C (4 postings), C++ (4 postings), Java (3 postings), Linux (3 postings), and Python (3 postings). _(based on 8 postings)_
+  - Evidence: [1](https://www.adzuna.com/land/ad/6000488072), [2](https://www.adzuna.com/land/ad/5996789173), [3](https://www.adzuna.com/land/ad/5996234281), [4](https://www.adzuna.com/land/ad/5993735106), [5](https://www.adzuna.com/land/ad/5989978241)
 
 ## Recommendations
 - **Job title:** Software Engineer
-- **Salary band:** USD 112,818 - USD 135,000 per year
-- **Top skills to lead the JD with:** C++, Java, Linux, Python, 3GPP
+- **Salary band:** insufficient pay disclosure (1 salaried postings; median USD 135,000 per year)
+- **Top skills to lead the JD with:** C, C++, Java, Linux, Python
 
 ## Hiring Outlook
-**Competitive** - Rated Competitive based on 1,573 open market matches (high market demand) and only 6.5% of postings disclosing pay; a demand-side proxy only, with no candidate-supply data.
+**Competitive** - Rated Competitive with 2 of 4 demand-pressure signals firing (1,632 open market matches (high market demand); only 2.6% of postings disclosing pay); a demand-side proxy only, with no candidate-supply data.
 ```
 
 ---
@@ -405,7 +405,7 @@ In Austin, Texas, 31 relevant postings were analysed out of 1,573 open market ma
 pytest -q
 ```
 
-Executes **81 offline tests** (`81 passed, 3 skipped` in ~5s) using `ScriptedStructuredLLM` and mocked Adzuna tool artifacts.
+Executes **84 offline tests** (`84 passed, 3 skipped` in ~4.4s) using `ScriptedStructuredLLM` and mocked Adzuna tool artifacts.
 
 ### 2. Opt-In Live Smoke Suite (`pytest -m live`)
 
@@ -468,7 +468,7 @@ Reproduces every count, salary quartile, IQR outlier count, outlook tier and cau
 │   ├── graph.py                    # StateGraph wiring, MemorySaver, and BaseStore
 │   ├── render.py                   # Markdown brief renderer
 │   └── skill_aliases.json          # Canonical skill alias map
-└── tests/                          # 81 offline tests + 3 opt-in @pytest.mark.live tests
+└── tests/                          # 84 offline tests + 3 opt-in @pytest.mark.live tests
 ```
 
 ---
